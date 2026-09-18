@@ -13,6 +13,7 @@ import pytest
 from fincli.config import Config
 from fincli.core.env import ProjectEnv
 from fincli.plugs.base import PlugType
+from fincli.plugs.base import PortMapping
 
 try:  # flat-layout fincli (fin-v2 in development)
     from fincli.plugs.loader import load_plug_file as _loader_load
@@ -380,6 +381,14 @@ def test_django_oneshot_handlers_not_interactive(name, args):
             "opensearchproject/opensearch-dashboards:3",
             "fin_opensearch_dashboards",
         ),
+        ("mariadb", "mariadb:11", "fin_mariadb"),
+        ("memcached", "memcached:1.6-alpine", "fin_memcached"),
+        ("mongodb", "mongo:7", "fin_mongodb"),
+        ("meilisearch", "getmeili/meilisearch:v1.10", "fin_meilisearch"),
+        ("mailpit", "axllent/mailpit:latest", "fin_mailpit"),
+        ("mssql", "mcr.microsoft.com/mssql/server:2022-latest", "fin_mssql"),
+        ("dynamodb", "amazon/dynamodb-local:latest", "fin_dynamodb"),
+        ("sqs", "softwaremill/elasticmq-native:latest", "fin_sqs"),
     ],
 )
 def test_asset_plugs(tmp_path, plug_name, expected_image, container_name):
@@ -487,3 +496,79 @@ def test_minio_uses_config_credentials(tmp_path, monkeypatch):
     spec = lp.instance.asset_specs(_env(tmp_path))[0]
     assert spec.environment["MINIO_ROOT_USER"] == "fin"
     assert spec.environment["MINIO_ROOT_PASSWORD"] == "password"
+
+
+def test_mariadb_uses_config_credentials(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "ASSET_USERNAME", "fin")
+    monkeypatch.setattr(Config, "ASSET_PASSWORD", "password")
+    lp = load_plug("mariadb")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert spec.environment["MARIADB_USER"] == "fin"
+    assert spec.environment["MARIADB_PASSWORD"] == "password"
+    assert spec.environment["MARIADB_ROOT_PASSWORD"] == "password"
+
+
+def test_memcached_spec(tmp_path):
+    lp = load_plug("memcached")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert spec.ports == [PortMapping(container=11211, host=11211)]
+    # Pure in-memory cache: no persistent volume, no credentials.
+    assert not spec.volumes
+    assert not spec.environment
+
+
+def test_mongodb_uses_config_credentials(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "ASSET_USERNAME", "fin")
+    monkeypatch.setattr(Config, "ASSET_PASSWORD", "password")
+    lp = load_plug("mongodb")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert spec.environment["MONGO_INITDB_ROOT_USERNAME"] == "fin"
+    assert spec.environment["MONGO_INITDB_ROOT_PASSWORD"] == "password"
+    assert spec.volumes and spec.volumes[0].container == "/data/db"
+
+
+def test_meilisearch_spec(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "ASSET_PASSWORD", "password")
+    lp = load_plug("meilisearch")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert spec.environment["MEILI_MASTER_KEY"] == "password"
+    assert spec.web_exposed is True
+    assert spec.web_port == 7700
+
+
+def test_mailpit_spec(tmp_path):
+    lp = load_plug("mailpit")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    ports = {(p.container, p.host) for p in spec.ports}
+    assert ports == {(1025, 1025), (8025, 8025)}
+    assert spec.web_exposed is True
+    assert spec.web_port == 8025
+
+
+def test_mssql_sa_password_meets_complexity(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "ASSET_PASSWORD", "password")
+    lp = load_plug("mssql")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    sa_password = spec.environment["MSSQL_SA_PASSWORD"]
+    assert spec.environment["ACCEPT_EULA"] == "Y"
+    # SQL Server requires 3 of {upper, lower, digit, symbol} across 8+ chars.
+    assert len(sa_password) >= 8
+    assert any(c.islower() for c in sa_password)
+    assert any(c.isupper() for c in sa_password)
+    assert any(c.isdigit() for c in sa_password)
+
+
+def test_dynamodb_spec(tmp_path):
+    lp = load_plug("dynamodb")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert spec.ports == [PortMapping(container=8000, host=8000)]
+    assert spec.volumes and spec.volumes[0].container == "/home/dynamodblocal/data"
+
+
+def test_sqs_spec(tmp_path):
+    lp = load_plug("sqs")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    ports = {(p.container, p.host) for p in spec.ports}
+    assert ports == {(9324, 9324), (9325, 9325)}
+    assert spec.web_exposed is True
+    assert spec.web_port == 9325

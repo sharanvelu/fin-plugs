@@ -24,6 +24,14 @@
       "file": "plugs/django.py"
     },
     {
+      "name": "dynamodb",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared DynamoDB Local container.",
+      "commands": [],
+      "file": "plugs/dynamodb.py"
+    },
+    {
       "name": "laravel",
       "type": "APP",
       "version": "1.0.0",
@@ -44,12 +52,60 @@
       "file": "plugs/laravel.py"
     },
     {
+      "name": "mailpit",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared Mailpit SMTP catch-all + web UI container.",
+      "commands": [],
+      "file": "plugs/mailpit.py"
+    },
+    {
+      "name": "mariadb",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared MariaDB database container.",
+      "commands": [],
+      "file": "plugs/mariadb.py"
+    },
+    {
+      "name": "meilisearch",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared MeiliSearch search engine container.",
+      "commands": [],
+      "file": "plugs/meilisearch.py"
+    },
+    {
+      "name": "memcached",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared Memcached container.",
+      "commands": [],
+      "file": "plugs/memcached.py"
+    },
+    {
       "name": "minio",
       "type": "ASSET",
       "version": "1.0.0",
       "description": "Shared Minio Object Storage Container.",
       "commands": [],
       "file": "plugs/minio.py"
+    },
+    {
+      "name": "mongodb",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared MongoDB database container.",
+      "commands": [],
+      "file": "plugs/mongodb.py"
+    },
+    {
+      "name": "mssql",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared Microsoft SQL Server container.",
+      "commands": [],
+      "file": "plugs/mssql.py"
     },
     {
       "name": "mysql",
@@ -90,6 +146,14 @@
       "description": "Shared Redis container.",
       "commands": [],
       "file": "plugs/redis.py"
+    },
+    {
+      "name": "sqs",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared SQS-compatible queue container (ElasticMQ).",
+      "commands": [],
+      "file": "plugs/sqs.py"
     }
   ]
 }
