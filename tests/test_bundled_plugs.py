@@ -389,6 +389,11 @@ def test_django_oneshot_handlers_not_interactive(name, args):
         ("mssql", "mcr.microsoft.com/mssql/server:2022-latest", "fin_mssql"),
         ("dynamodb", "amazon/dynamodb-local:latest", "fin_dynamodb"),
         ("sqs", "softwaremill/elasticmq-native:latest", "fin_sqs"),
+        (
+            "silo",
+            "docker.io/pgsty/silo:RELEASE.2026-11-09T00-00-00Z",
+            "fin_silo",
+        ),
     ],
 )
 def test_asset_plugs(tmp_path, plug_name, expected_image, container_name):
@@ -494,6 +499,22 @@ def test_minio_uses_config_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "ASSET_PASSWORD", "password")
     lp = load_plug("minio")
     spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert spec.environment["MINIO_ROOT_USER"] == "fin"
+    assert spec.environment["MINIO_ROOT_PASSWORD"] == "password"
+
+
+def test_silo_spec(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "ASSET_USERNAME", "fin")
+    monkeypatch.setattr(Config, "ASSET_PASSWORD", "password")
+    lp = load_plug("silo")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    # Same host ports as minio (9000/9001), so the two can't run together.
+    ports = {(p.container, p.host) for p in spec.ports}
+    assert ports == {(9000, 9000), (9001, 9001)}
+    assert spec.command == ["server", "/data", "--console-address", ":9001"]
+    assert spec.web_exposed is True
+    assert spec.web_port == 9001
+    assert spec.volumes and spec.volumes[0].container == "/data"
     assert spec.environment["MINIO_ROOT_USER"] == "fin"
     assert spec.environment["MINIO_ROOT_PASSWORD"] == "password"
 

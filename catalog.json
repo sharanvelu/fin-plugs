@@ -148,6 +148,14 @@
       "file": "plugs/redis.py"
     },
     {
+      "name": "silo",
+      "type": "ASSET",
+      "version": "1.0.0",
+      "description": "Shared Silo (MinIO fork) S3-compatible Object Storage Container.",
+      "commands": [],
+      "file": "plugs/silo.py"
+    },
+    {
       "name": "sqs",
       "type": "ASSET",
       "version": "1.0.0",
