@@ -61,7 +61,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
 
       - name: Check catalog.json matches plugs/
         run: python scripts/build_catalog.py --check
