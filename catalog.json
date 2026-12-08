@@ -62,7 +62,7 @@
     {
       "name": "mariadb",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Shared MariaDB database container.",
       "commands": [],
       "file": "plugs/mariadb.py"
@@ -70,7 +70,7 @@
     {
       "name": "meilisearch",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "description": "Shared MeiliSearch search engine container.",
       "commands": [],
       "file": "plugs/meilisearch.py"
@@ -94,7 +94,7 @@
     {
       "name": "mongodb",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "description": "Shared MongoDB database container.",
       "commands": [],
       "file": "plugs/mongodb.py"
@@ -102,7 +102,7 @@
     {
       "name": "mssql",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Shared Microsoft SQL Server container.",
       "commands": [],
       "file": "plugs/mssql.py"
@@ -110,7 +110,7 @@
     {
       "name": "mysql",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "description": "Shared MySQL database container.",
       "commands": [],
       "file": "plugs/mysql.py"
@@ -134,7 +134,7 @@
     {
       "name": "postgres",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "description": "Shared PostgreSQL database container.",
       "commands": [],
       "file": "plugs/postgres.py"
@@ -142,7 +142,7 @@
     {
       "name": "redis",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Shared Redis container.",
       "commands": [],
       "file": "plugs/redis.py"
@@ -150,7 +150,7 @@
     {
       "name": "silo",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Shared Silo (MinIO fork) S3-compatible Object Storage Container.",
       "commands": [],
       "file": "plugs/silo.py"

@@ -12,7 +12,7 @@ from fincli.plugs.base import VolumeMount
 
 class MariaDBPlug(FinPlug):
     name = "mariadb"
-    version = "1.0.0"
+    version = "1.1.0"
     plug_type = PlugType.ASSET
     description = "Shared MariaDB database container."
 
@@ -20,13 +20,16 @@ class MariaDBPlug(FinPlug):
         return [
             ContainerSpec(
                 service="mariadb",
-                image="mariadb:11",
+                image="mariadb:12",
                 container_name="fin_mariadb",
                 environment={
                     "MARIADB_ROOT_PASSWORD": Config.ASSET_PASSWORD,
                     "MARIADB_USER": Config.ASSET_USERNAME,
                     "MARIADB_PASSWORD": Config.ASSET_PASSWORD,
                     "MARIADB_DATABASE": Config.ASSET_DEFAULT_DATABASE,
+                    # Run mariadb-upgrade on start when the data volume was
+                    # created by an older MariaDB (e.g. after an image bump).
+                    "MARIADB_AUTO_UPGRADE": "1",
                 },
                 ports=[PortMapping(container=3306, host=3306)],
                 volumes=[

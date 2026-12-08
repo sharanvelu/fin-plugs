@@ -21,9 +21,9 @@ orchestrator acts on its behalf.
 plugs/          every plug — one file each; the filename IS the plug name
   laravel.py    APP   — Laravel / PHP (nginx + php-fpm + supervisord image)
   django.py     APP   — Django (python:<ver>-slim + runserver, live autoreload)
-  mysql.py      ASSET — fin_mysql    — mysql:8.0
-  postgres.py   ASSET — fin_postgres — postgres:16-alpine
-  redis.py      ASSET — fin_redis    — redis:7-alpine
+  mysql.py      ASSET — fin_mysql    — mysql:9.7
+  postgres.py   ASSET — fin_postgres — postgres:19-alpine
+  redis.py      ASSET — fin_redis    — redis:8-alpine
   minio.py      ASSET — fin_minio    — quay.io/minio/minio (S3-compatible)
 catalog.json    machine-readable plug index (CI-generated — never hand-edit)
 scripts/        build_catalog.py — regenerates and validates catalog.json
@@ -128,9 +128,9 @@ belongs *inside the container* the plug describes, not in the plug itself.
 | ---- | ---- | ------- |
 | `laravel` | APP | Laravel/PHP runtime (`sharanvelu/laravel-php`, web on 80; image overridable via `FIN_DOCKER_IMAGE`) with the full artisan/composer/tinker/migrate/queue command set; bind-mounts the host's `~/.composer` to `/root/.composer` so the composer cache is shared across projects; installs `~/.fin/certs` into the container (`install_certs=True`). |
 | `django` | APP | Django on `python:<ver>-slim` (image overridable via `FIN_DOCKER_IMAGE`); installs `requirements.txt` on start (warm shared pip cache), runs `manage.py runserver` with live autoreload; contributes manage/migrate/shell/createsuperuser/… commands. |
-| `mysql` | ASSET | Shared MySQL 8.0 at `fin_mysql:3306`, credentials `fin`/`password`, persistent `fin_asset_mysql` volume. |
-| `postgres` | ASSET | Shared PostgreSQL 16 (alpine) at `fin_postgres:5432`, credentials `fin`/`password`, persistent `fin_asset_postgres` volume. |
-| `redis` | ASSET | Shared Redis 7 (alpine) at `fin_redis:6379`, persistent `fin_asset_redis` volume. |
+| `mysql` | ASSET | Shared MySQL 9.7 LTS at `fin_mysql:3306`, credentials `fin`/`password`, persistent `fin_asset_mysql` volume. |
+| `postgres` | ASSET | Shared PostgreSQL 19 (alpine) at `fin_postgres:5432`, credentials `fin`/`password`, persistent `fin_asset_postgres` volume. |
+| `redis` | ASSET | Shared Redis 8 (alpine) at `fin_redis:6379`, persistent `fin_asset_redis` volume. |
 | `minio` | ASSET | Shared MinIO object store at `fin_minio` (S3 API :9000; web console :9001, Traefik-routed at `http://minio.localhost`), credentials `fin`/`password`, data bind-mounted to the host's `~/Documents/minio/data`. |
 
 ## Writing a plug

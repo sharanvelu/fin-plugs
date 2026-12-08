@@ -17,7 +17,7 @@ from fincli.plugs.base import VolumeMount
 
 class MySQLPlug(FinPlug):
     name = "mysql"
-    version = "1.0.0"
+    version = "2.0.0"
     plug_type = PlugType.ASSET
     description = "Shared MySQL database container."
 
@@ -25,7 +25,7 @@ class MySQLPlug(FinPlug):
         return [
             ContainerSpec(
                 service="mysql",
-                image="mysql:8.0",
+                image="mysql:9.7",
                 container_name="fin_mysql",
                 environment={
                     "MYSQL_ROOT_PASSWORD": Config.ASSET_PASSWORD,
