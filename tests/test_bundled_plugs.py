@@ -371,9 +371,9 @@ def test_django_oneshot_handlers_not_interactive(name, args):
 @pytest.mark.parametrize(
     "plug_name,expected_image,container_name",
     [
-        ("mysql", "mysql:8.0", "fin_mysql"),
-        ("postgres", "postgres:16-alpine", "fin_postgres"),
-        ("redis", "redis:7-alpine", "fin_redis"),
+        ("mysql", "mysql:9.7", "fin_mysql"),
+        ("postgres", "postgres:19-alpine", "fin_postgres"),
+        ("redis", "redis:8-alpine", "fin_redis"),
         ("minio", "quay.io/minio/minio", "fin_minio"),
         ("opensearch", "opensearchproject/opensearch:3", "fin_opensearch"),
         (
@@ -381,17 +381,17 @@ def test_django_oneshot_handlers_not_interactive(name, args):
             "opensearchproject/opensearch-dashboards:3",
             "fin_opensearch_dashboards",
         ),
-        ("mariadb", "mariadb:11", "fin_mariadb"),
+        ("mariadb", "mariadb:12", "fin_mariadb"),
         ("memcached", "memcached:1.6-alpine", "fin_memcached"),
-        ("mongodb", "mongo:7", "fin_mongodb"),
-        ("meilisearch", "getmeili/meilisearch:v1.10", "fin_meilisearch"),
+        ("mongodb", "mongo:9", "fin_mongodb"),
+        ("meilisearch", "getmeili/meilisearch:v1.60", "fin_meilisearch"),
         ("mailpit", "axllent/mailpit:latest", "fin_mailpit"),
-        ("mssql", "mcr.microsoft.com/mssql/server:2022-latest", "fin_mssql"),
+        ("mssql", "mcr.microsoft.com/mssql/server:2025-latest", "fin_mssql"),
         ("dynamodb", "amazon/dynamodb-local:latest", "fin_dynamodb"),
         ("sqs", "softwaremill/elasticmq-native:latest", "fin_sqs"),
         (
             "silo",
-            "docker.io/pgsty/silo:RELEASE.2026-11-09T00-00-00Z",
+            "docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z",
             "fin_silo",
         ),
     ],
@@ -410,8 +410,8 @@ def test_asset_plugs(tmp_path, plug_name, expected_image, container_name):
 @pytest.mark.parametrize(
     "plug_name,container_name,image",
     [
-        ("postgres", "fin_postgres", "postgres:16-alpine"),
-        ("redis", "fin_redis", "redis:7-alpine"),
+        ("postgres", "fin_postgres", "postgres:19-alpine"),
+        ("redis", "fin_redis", "redis:8-alpine"),
     ],
 )
 def test_asset_spec_has_ports_and_volumes(tmp_path, plug_name, container_name, image):
@@ -527,6 +527,17 @@ def test_mariadb_uses_config_credentials(tmp_path, monkeypatch):
     assert spec.environment["MARIADB_USER"] == "fin"
     assert spec.environment["MARIADB_PASSWORD"] == "password"
     assert spec.environment["MARIADB_ROOT_PASSWORD"] == "password"
+    # Older data volumes are upgraded in place after an image bump.
+    assert spec.environment["MARIADB_AUTO_UPGRADE"] == "1"
+
+
+def test_postgres_volume_mounts_parent_data_dir(tmp_path):
+    # Postgres 18+ images store data under /var/lib/postgresql/<major>/docker
+    # and refuse a volume on the legacy /var/lib/postgresql/data path.
+    lp = load_plug("postgres")
+    spec = lp.instance.asset_specs(_env(tmp_path))[0]
+    assert [v.container for v in spec.volumes] == ["/var/lib/postgresql"]
+    assert spec.volumes[0].host == "fin_asset_postgres"
 
 
 def test_memcached_spec(tmp_path):

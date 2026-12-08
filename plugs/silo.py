@@ -23,7 +23,7 @@ from fincli.plugs.base import VolumeMount
 
 class SiloPlug(FinPlug):
     name = "silo"
-    version = "1.0.0"
+    version = "1.1.0"
     plug_type = PlugType.ASSET
     description = "Shared Silo (MinIO fork) S3-compatible Object Storage Container."
 
@@ -31,7 +31,7 @@ class SiloPlug(FinPlug):
         return [
             ContainerSpec(
                 service="silo",
-                image="docker.io/pgsty/silo:RELEASE.2026-11-09T00-00-00Z",
+                image="docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z",
                 container_name="fin_silo",
                 environment={
                     "MINIO_UPDATE": "off",

@@ -20,9 +20,9 @@ plugs/                    every plug — ONE lowercase file per plug
   laravel.py              LaravelPlug (APP) — PHP image, artisan/composer/tinker/… commands;
                           bind-mounts the host's ~/.composer to /root/.composer (shared cache)
   django.py               DjangoPlug (APP) — python-slim + runserver, manage/migrate/shell/… commands
-  mysql.py                MySQLPlug (ASSET)    — fin_mysql, mysql:8.0
-  postgres.py             PostgresPlug (ASSET) — fin_postgres, postgres:16-alpine
-  redis.py                RedisPlug (ASSET)    — fin_redis, redis:7-alpine
+  mysql.py                MySQLPlug (ASSET)    — fin_mysql, mysql:9.7
+  postgres.py             PostgresPlug (ASSET) — fin_postgres, postgres:19-alpine
+  redis.py                RedisPlug (ASSET)    — fin_redis, redis:8-alpine
   minio.py                MinioPlug (ASSET)    — fin_minio, quay.io/minio/minio
 catalog.json              machine-readable index (CI-generated; NEVER hand-edit)
 scripts/build_catalog.py  regenerates catalog.json; --check validates it

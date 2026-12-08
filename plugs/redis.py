@@ -11,7 +11,7 @@ from fincli.plugs.base import VolumeMount
 
 class RedisPlug(FinPlug):
     name = "redis"
-    version = "1.0.0"
+    version = "1.1.0"
     plug_type = PlugType.ASSET
     description = "Shared Redis container."
 
@@ -19,7 +19,7 @@ class RedisPlug(FinPlug):
         return [
             ContainerSpec(
                 service="redis",
-                image="redis:7-alpine",
+                image="redis:8-alpine",
                 container_name="fin_redis",
                 ports=[PortMapping(container=6379, host=6379)],
                 volumes=[VolumeMount(host="fin_asset_redis", container="/data")],

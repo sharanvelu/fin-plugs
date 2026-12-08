@@ -12,7 +12,7 @@ from fincli.plugs.base import VolumeMount
 
 class PostgresPlug(FinPlug):
     name = "postgres"
-    version = "1.0.0"
+    version = "2.0.0"
     plug_type = PlugType.ASSET
     description = "Shared PostgreSQL database container."
 
@@ -20,7 +20,7 @@ class PostgresPlug(FinPlug):
         return [
             ContainerSpec(
                 service="postgres",
-                image="postgres:16-alpine",
+                image="postgres:19-alpine",
                 container_name="fin_postgres",
                 environment={
                     "POSTGRES_USER": Config.ASSET_USERNAME,
@@ -28,9 +28,13 @@ class PostgresPlug(FinPlug):
                     "POSTGRES_DB": Config.ASSET_DEFAULT_DATABASE,
                 },
                 ports=[PortMapping(container=5432, host=5432)],
+                # Postgres 18+ images keep data in a major-versioned subdirectory
+                # (PGDATA=/var/lib/postgresql/<major>/docker) and refuse to start
+                # with a volume on the old /var/lib/postgresql/data path, so the
+                # volume is mounted at the parent directory.
                 volumes=[
                     VolumeMount(
-                        host="fin_asset_postgres", container="/var/lib/postgresql/data"
+                        host="fin_asset_postgres", container="/var/lib/postgresql"
                     )
                 ],
             )
