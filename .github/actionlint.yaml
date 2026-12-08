@@ -1,0 +1,8 @@
+# actionlint configuration (auto-discovered by actionlint / raven-actions/actionlint).
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      # `$/.github/actions/...` is GitHub's self-repository syntax for local
+      # actions (preferred by zizmor's `self-repository` audit), but actionlint
+      # (<= v1.7.12) doesn't know it yet. Remove once actionlint supports it.
+      - 'specifying action "\$/[^"]+" in invalid format because ref is missing'
