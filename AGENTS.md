@@ -26,11 +26,13 @@ plugs/                    every plug — ONE lowercase file per plug
   minio.py                MinioPlug (ASSET)    — fin_minio, quay.io/minio/minio
 catalog.json              machine-readable index (CI-generated; NEVER hand-edit)
 scripts/build_catalog.py  regenerates catalog.json; --check validates it
+scripts/plug_versions.py  per-plug <name>/<version> tags: missing | backfill | check
 tests/
   conftest.py             hermetic fixtures (isolate ~/.fin, fake docker objects)
   test_bundled_plugs.py   loads the REAL plugs above and checks their contracts
   test_plug_contracts.py  repo-wide invariants (imports, identity, one class/file)
   test_catalog.py         committed catalog.json matches the plugs on disk
+  test_plug_versions.py   version tags: listing, backfill, the bump-on-change check
 ```
 
 The filename **is** the plug name: `fin plugs install <name>` fetches
@@ -92,8 +94,14 @@ dev setup is a single symlink: `ln -s "$PWD/plugs" ~/.fin/plugs`.
 6. Add tests in `tests/test_bundled_plugs.py` (load via its `load_plug` helper,
    assert the env spec, the container spec fields, and each handler's
    `ctx.exec` delegation with the `FakeCtx` recorder) and run the suite.
-7. Regenerate the catalog: `python3 scripts/build_catalog.py` and commit
-   `catalog.json` with the plug — CI rejects PRs where it drifts.
+7. Regenerate the catalog: `git fetch --tags`, then
+   `python3 scripts/build_catalog.py`, and commit `catalog.json` with the
+   plug — CI rejects PRs where it drifts.
+8. **Changing an existing plug? Bump its `version`.** Each released version is
+   pinned by an immutable `<name>/<version>` tag (`fin plugs install <name>
+   --version=X` downloads from it); `python3 scripts/plug_versions.py check`
+   (part of the Catalog Gate) fails if a released version's file changes or a
+   version goes down. CI tags the new version when it reaches master.
 
 ## Running tests
 
@@ -119,7 +127,9 @@ workflows, each with a path filter and a single required gate check:
 contracts as their own named job, and a `fin plugs list` smoke run),
 **Code Style Gate** (`code-style.yml`: `ruff check` + `ruff format --check`,
 check-only), **Catalog Gate** (`catalog.yml`:
-`scripts/build_catalog.py --check` — a stale `catalog.json` fails the PR),
+`scripts/build_catalog.py --check` — a stale `catalog.json` fails the PR —
+and `scripts/plug_versions.py check` — a released plug version that changed
+without a bump fails it),
 and **Static Analysis Gate** (`static-code-analyze.yml`: actionlint + zizmor
 when `.github/**` changes), plus `pr-title.yml` and `dependency-review.yml`.
 The toolchain (pytest/ruff versions) comes from `sharanvelu/fin`'s dev extra
@@ -127,8 +137,9 @@ via the shared `.github/actions/setup` action — this repo pins no QA tools of
 its own. On pushes to `master`, `catalog-release.yml` regenerates the catalog
 and publishes it to GitHub Releases — a new incremental patch version
 (`1.1.2` → `1.1.3`) plus the rolling `latest` release whose asset is always
-replaced (skipped when the catalog is unchanged). Plug files are always
-served from the `master` branch, whatever catalog version is read. Run the
+replaced (skipped when the catalog is unchanged); before that it tags every
+new plug version (`<name>/<version>`). The latest plug files are served from
+the `master` branch, each version's from its tag. Run the
 contract checks locally with `python3 -m pytest tests/test_plug_contracts.py`
 and the style checks with `ruff check plugs scripts tests` +
 `ruff format --check plugs scripts tests`.

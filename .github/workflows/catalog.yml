@@ -1,5 +1,6 @@
 # Catalog freshness for every PR: a PR that touches plugs without a
-# regenerated catalog.json must fail. Developers fix locally with
+# regenerated catalog.json must fail, and so must a PR that changes a plug
+# whose version is already released (tagged) without bumping that version. Developers fix locally with
 # `python3 scripts/build_catalog.py` and commit the result.
 #
 # The push-to-master publishing side lives in catalog-release.yml.
@@ -60,11 +61,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # all tags: the catalog lists every tagged plug version
 
       - uses: $/.github/actions/setup
 
       - name: Check catalog.json matches plugs/
         run: python scripts/build_catalog.py --check
+
+      - name: Check released plug versions are unchanged
+        run: python scripts/plug_versions.py check
 
   gate:
     name: Catalog Gate
