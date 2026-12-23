@@ -27,13 +27,13 @@ except ImportError:  # released fincli: legacy dir loader with a type argument
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-#: Every bundled plug is a single file: plugs/<name>.py.
+#: Every bundled plug is one folder: plugs/<name>/<name>.py (+ README.md).
 PLUGS_DIR = REPO_ROOT / "plugs"
 
 
 def load_plug(name: str):
-    """Load ``plugs/<name>.py`` directly through the real loader."""
-    return _loader_load(PLUGS_DIR / f"{name}.py")
+    """Load ``plugs/<name>/<name>.py`` directly through the real loader."""
+    return _loader_load(PLUGS_DIR / name / f"{name}.py")
 
 
 def _env(tmp_path, **values):

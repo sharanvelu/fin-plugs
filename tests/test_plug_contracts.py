@@ -10,19 +10,23 @@ These enforce the invariants that nothing else catches:
 * **The declarative rule.** Plugs describe containers; they never act. No
   ``docker`` import, no ``subprocess``, no reaching into Fin's Docker-mutating
   core modules.
-* **The install-URL rule.** ``fin plugs install <name>`` fetches
-  ``plugs/<name>.py`` from this repo by raw URL, so every plug is exactly one
-  lowercase file whose name equals the plug's declared ``name`` attribute,
-  holding exactly one ``FinPlug`` subclass, with its ``plug_type`` declared
-  in-class (the flat layout carries no type information).
+* **The layout rule.** Every plug is one lowercase folder
+  ``plugs/<name>/`` holding exactly the plug file ``<name>.py`` and its docs
+  ``README.md``. The registry publishes the file as ``<name>.py`` and Fin
+  installs it flat into ``~/.fin/plugs``, so the folder, the file stem and the
+  plug's declared ``name`` must all match; the file holds exactly one
+  ``FinPlug`` subclass with its ``plug_type`` declared in-class.
+* **The docs rule.** Each README passes the registry's checks
+  (``publish_plugs.docs_problems``) — otherwise the publish on master fails.
 
-Plus a discovery smoke check: every ``plugs/*.py`` file actually loads through
-the real loader.
+Plus a discovery smoke check: every plug file actually loads through the real
+loader.
 """
 
 from __future__ import annotations
 
 import ast
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -54,13 +58,29 @@ BANNED_IMPORTS = {
 }
 
 
+def plug_folders() -> list[Path]:
+    """Every plug folder: plugs/<name>/ (dot/underscore entries skipped)."""
+    return sorted(p for p in PLUGS_DIR.iterdir() if not p.name.startswith((".", "_")))
+
+
 def plug_source_files() -> list[Path]:
-    """Every plug in the repo — one single file per plug: plugs/<name>.py."""
-    return sorted(PLUGS_DIR.glob("*.py"))
+    """Every plug in the repo — one file per folder: plugs/<name>/<name>.py."""
+    return sorted(PLUGS_DIR.glob("*/*.py"))
+
+
+def _publish_plugs():
+    """Import scripts/publish_plugs.py (scripts/ is not a package)."""
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location(
+        "publish_plugs", REPO_ROOT / "scripts" / "publish_plugs.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def load_plug_file(path: Path):
-    """Load one plugs/<name>.py directly through the real loader.
+    """Load one plugs/<name>/<name>.py directly through the real loader.
 
     Bridges the two fincli generations: flat-layout fincli's
     ``load_plug_file`` and released fincli's legacy ``load_plug_dir``.
@@ -89,6 +109,7 @@ def _imported_modules(tree: ast.AST):
 
 
 _SOURCE_IDS = [p.name for p in plug_source_files()]
+_FOLDER_IDS = [p.name for p in plug_folders()]
 
 
 def test_plugs_dir_is_not_empty():
@@ -153,18 +174,46 @@ def test_every_plug_loads_through_the_real_loader():
     )
 
 
+@pytest.mark.parametrize("folder", plug_folders(), ids=_FOLDER_IDS)
+def test_plug_folder_holds_exactly_the_plug_and_its_readme(folder):
+    """The layout contract: plugs/<name>/ = <name>.py + README.md, nothing else."""
+    assert folder.is_dir(), (
+        f"plugs/{folder.name} must be a folder plugs/<name>/ — "
+        "plug files no longer sit directly under plugs/"
+    )
+    entries = sorted(
+        p.name for p in folder.iterdir() if not p.name.startswith((".", "_"))
+    )
+    assert entries == sorted([f"{folder.name}.py", "README.md"]), (
+        f"plugs/{folder.name}/ must contain exactly {folder.name}.py and "
+        f"README.md, found {entries}"
+    )
+
+
+@pytest.mark.parametrize("folder", plug_folders(), ids=_FOLDER_IDS)
+def test_readme_passes_the_registry_checks(folder):
+    """The docs contract: the registry would accept this README."""
+    readme = folder / "README.md"
+    assert readme.is_file(), f"plugs/{folder.name}/README.md is missing"
+    problems = _publish_plugs().docs_problems(readme.read_bytes())
+    assert not problems, f"plugs/{folder.name}/README.md: {problems}"
+
+
 @pytest.mark.parametrize("path", plug_source_files(), ids=_SOURCE_IDS)
 def test_plug_identity_matches_filename(path):
-    """The install-URL contract: plugs/<name>.py is fetched by declared name."""
+    """The layout contract: plugs/<name>/<name>.py declares name = "<name>"."""
     assert path.stem == path.stem.lower(), (
-        f"{path.name}: plug filenames must be lowercase (they become install URLs)"
+        f"{path.name}: plug names must be lowercase (they are registry names)"
+    )
+    assert path.parent.name == path.stem, (
+        f"{path.relative_to(REPO_ROOT)}: the file must be named after its folder"
     )
     lp = load_plug_file(path)
     assert lp is not None, f"{path.name} failed to load"
     inst = lp.instance
     assert inst.name == path.stem, (
         f"{path.name} declares name={inst.name!r} — filename and declared name "
-        f"must match, or `fin plugs install {inst.name}` fetches the wrong file"
+        "must match: the registry publishes and Fin installs it as <name>.py"
     )
     assert isinstance(inst.plug_type, PlugType), (
         f"{path.name} declares invalid plug_type={inst.plug_type!r}"
