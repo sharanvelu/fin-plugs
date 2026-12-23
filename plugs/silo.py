@@ -23,7 +23,7 @@ from fincli.plugs.base import VolumeMount
 
 class SiloPlug(FinPlug):
     name = "silo"
-    version = "1.1.0"
+    version = "2026.12.7"
     plug_type = PlugType.ASSET
     description = "Shared Silo (MinIO fork) S3-compatible Object Storage Container."
 

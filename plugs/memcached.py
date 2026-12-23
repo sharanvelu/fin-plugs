@@ -14,7 +14,7 @@ from fincli.plugs.base import PortMapping
 
 class MemcachedPlug(FinPlug):
     name = "memcached"
-    version = "1.0.0"
+    version = "1.6.47"
     plug_type = PlugType.ASSET
     description = "Shared Memcached container."
 
@@ -22,7 +22,7 @@ class MemcachedPlug(FinPlug):
         return [
             ContainerSpec(
                 service="memcached",
-                image="memcached:1.6-alpine",
+                image="memcached:1.6.47-alpine",
                 container_name="fin_memcached",
                 ports=[PortMapping(container=11211, host=11211)],
             )

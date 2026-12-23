@@ -16,7 +16,7 @@ from fincli.plugs.base import VolumeMount
 
 class MeiliSearchPlug(FinPlug):
     name = "meilisearch"
-    version = "2.0.0"
+    version = "1.60.2"
     plug_type = PlugType.ASSET
     description = "Shared MeiliSearch search engine container."
 
@@ -24,7 +24,7 @@ class MeiliSearchPlug(FinPlug):
         return [
             ContainerSpec(
                 service="meilisearch",
-                image="getmeili/meilisearch:v1.60",
+                image="getmeili/meilisearch:v1.60.2",
                 container_name="fin_meilisearch",
                 environment={
                     "MEILI_MASTER_KEY": Config.ASSET_PASSWORD,

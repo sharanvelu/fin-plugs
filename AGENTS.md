@@ -20,19 +20,19 @@ plugs/                    every plug — ONE lowercase file per plug
   laravel.py              LaravelPlug (APP) — PHP image, artisan/composer/tinker/… commands;
                           bind-mounts the host's ~/.composer to /root/.composer (shared cache)
   django.py               DjangoPlug (APP) — python-slim + runserver, manage/migrate/shell/… commands
-  mysql.py                MySQLPlug (ASSET)    — fin_mysql, mysql:9.7
-  postgres.py             PostgresPlug (ASSET) — fin_postgres, postgres:19-alpine
-  redis.py                RedisPlug (ASSET)    — fin_redis, redis:8-alpine
+  mysql.py                MySQLPlug (ASSET)    — fin_mysql, mysql:9.7.4
+  postgres.py             PostgresPlug (ASSET) — fin_postgres, postgres:19.0-alpine
+  redis.py                RedisPlug (ASSET)    — fin_redis, redis:8.12.2-alpine
   minio.py                MinioPlug (ASSET)    — fin_minio, quay.io/minio/minio
 catalog.json              machine-readable index (CI-generated; NEVER hand-edit)
 scripts/build_catalog.py  regenerates catalog.json; --check validates it
-scripts/plug_versions.py  per-plug <name>/<version> tags: missing | backfill | check
+scripts/plug_versions.py  per-plug <name>/<version> tags + version scheme: missing | check
 tests/
   conftest.py             hermetic fixtures (isolate ~/.fin, fake docker objects)
   test_bundled_plugs.py   loads the REAL plugs above and checks their contracts
   test_plug_contracts.py  repo-wide invariants (imports, identity, one class/file)
   test_catalog.py         committed catalog.json matches the plugs on disk
-  test_plug_versions.py   version tags: listing, backfill, the bump-on-change check
+  test_plug_versions.py   version scheme (image -> version), tags, the new-version-on-change check
 ```
 
 The filename **is** the plug name: `fin plugs install <name>` fetches
@@ -97,11 +97,17 @@ dev setup is a single symlink: `ln -s "$PWD/plugs" ~/.fin/plugs`.
 7. Regenerate the catalog: `git fetch --tags`, then
    `python3 scripts/build_catalog.py`, and commit `catalog.json` with the
    plug — CI rejects PRs where it drifts.
-8. **Changing an existing plug? Bump its `version`.** Each released version is
+8. **Versions follow the image.** An ASSET plug pins an exact image tag and its
+   `version` is that image's version (`redis:8.12.2-alpine` → `8.12.2`; date
+   releases → `YYYY.M.D`; SQL Server `2025-CU11-GDR1-…` → `2025.11.1`). Changing
+   a plug without changing its image adds a revision (`8.12.2-1`). APP plugs
+   with a `.env`-chosen image keep their own semver, as does `minio` (exempt in
+   `IMAGE_RULE_EXEMPT`: MinIO no longer publishes pullable images). Each released version is
    pinned by an immutable `<name>/<version>` tag (`fin plugs install <name>
    --version=X` downloads from it); `python3 scripts/plug_versions.py check`
-   (part of the Catalog Gate) fails if a released version's file changes or a
-   version goes down. CI tags the new version when it reaches master.
+   (part of the Catalog Gate) fails on an unpinned image, a version that
+   doesn't match it, a changed released version, or a version going down. CI
+   tags the new version when it reaches master.
 
 ## Running tests
 
@@ -128,8 +134,8 @@ contracts as their own named job, and a `fin plugs list` smoke run),
 **Code Style Gate** (`code-style.yml`: `ruff check` + `ruff format --check`,
 check-only), **Catalog Gate** (`catalog.yml`:
 `scripts/build_catalog.py --check` — a stale `catalog.json` fails the PR —
-and `scripts/plug_versions.py check` — a released plug version that changed
-without a bump fails it),
+and `scripts/plug_versions.py check` — an unpinned image, a version that
+doesn't match its image, or a released version that changed fails it),
 and **Static Analysis Gate** (`static-code-analyze.yml`: actionlint + zizmor
 when `.github/**` changes), plus `pr-title.yml` and `dependency-review.yml`.
 The toolchain (pytest/ruff versions) comes from `sharanvelu/fin`'s dev extra

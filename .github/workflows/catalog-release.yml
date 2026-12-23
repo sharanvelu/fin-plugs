@@ -49,7 +49,7 @@ jobs:
 
       # Tags are created through the REST API (no git push credentials needed).
       # A version that is already tagged is never re-tagged: tags are immutable
-      # and the PR-side `plug_versions.py check` rejects changes without a bump.
+      # and the PR-side `plug_versions.py check` rejects changes without a new version.
       - name: Tag new plug versions
         env:
           GH_TOKEN: ${{ github.token }}

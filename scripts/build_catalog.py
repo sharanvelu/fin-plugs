@@ -17,7 +17,7 @@ described as::
 
 ``version`` is the current (latest) version; ``versions`` lists every
 installable version, newest first: the tagged versions plus the current one
-(which CI tags when it reaches master, so a PR bumping a version already lists
+(which CI tags when it reaches master, so a PR releasing a version already lists
 it). Tags must be present locally — run ``git fetch --tags`` first.
 
 Output is deterministic — plugs sorted by name, stable key order, 2-space

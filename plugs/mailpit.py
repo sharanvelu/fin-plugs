@@ -14,7 +14,7 @@ from fincli.plugs.base import PortMapping
 
 class MailpitPlug(FinPlug):
     name = "mailpit"
-    version = "1.0.0"
+    version = "1.35.1"
     plug_type = PlugType.ASSET
     description = "Shared Mailpit SMTP catch-all + web UI container."
 
@@ -22,7 +22,7 @@ class MailpitPlug(FinPlug):
         return [
             ContainerSpec(
                 service="mailpit",
-                image="axllent/mailpit:latest",
+                image="axllent/mailpit:v1.35.1",
                 container_name="fin_mailpit",
                 ports=[
                     # SMTP.

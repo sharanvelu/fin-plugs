@@ -30,9 +30,9 @@
     {
       "name": "dynamodb",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "3.3.2",
       "versions": [
-        "1.0.0"
+        "3.3.2"
       ],
       "description": "Shared DynamoDB Local container.",
       "commands": [],
@@ -64,9 +64,9 @@
     {
       "name": "mailpit",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.35.1",
       "versions": [
-        "1.0.0"
+        "1.35.1"
       ],
       "description": "Shared Mailpit SMTP catch-all + web UI container.",
       "commands": [],
@@ -75,10 +75,9 @@
     {
       "name": "mariadb",
       "type": "ASSET",
-      "version": "1.1.0",
+      "version": "12.3.4",
       "versions": [
-        "1.1.0",
-        "1.0.0"
+        "12.3.4"
       ],
       "description": "Shared MariaDB database container.",
       "commands": [],
@@ -87,10 +86,9 @@
     {
       "name": "meilisearch",
       "type": "ASSET",
-      "version": "2.0.0",
+      "version": "1.60.2",
       "versions": [
-        "2.0.0",
-        "1.0.0"
+        "1.60.2"
       ],
       "description": "Shared MeiliSearch search engine container.",
       "commands": [],
@@ -99,9 +97,9 @@
     {
       "name": "memcached",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.6.47",
       "versions": [
-        "1.0.0"
+        "1.6.47"
       ],
       "description": "Shared Memcached container.",
       "commands": [],
@@ -121,10 +119,9 @@
     {
       "name": "mongodb",
       "type": "ASSET",
-      "version": "2.0.0",
+      "version": "9.0.9",
       "versions": [
-        "2.0.0",
-        "1.0.0"
+        "9.0.9"
       ],
       "description": "Shared MongoDB database container.",
       "commands": [],
@@ -133,10 +130,9 @@
     {
       "name": "mssql",
       "type": "ASSET",
-      "version": "1.1.0",
+      "version": "2025.11.1",
       "versions": [
-        "1.1.0",
-        "1.0.0"
+        "2025.11.1"
       ],
       "description": "Shared Microsoft SQL Server container.",
       "commands": [],
@@ -145,10 +141,9 @@
     {
       "name": "mysql",
       "type": "ASSET",
-      "version": "2.0.0",
+      "version": "9.7.4",
       "versions": [
-        "2.0.0",
-        "1.0.0"
+        "9.7.4"
       ],
       "description": "Shared MySQL database container.",
       "commands": [],
@@ -157,9 +152,9 @@
     {
       "name": "opensearch-dashboards",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "3.10.0",
       "versions": [
-        "1.0.0"
+        "3.10.0"
       ],
       "description": "Shared OpenSearch Dashboards web UI container (requires the opensearch asset).",
       "commands": [],
@@ -168,9 +163,9 @@
     {
       "name": "opensearch",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "3.10.1",
       "versions": [
-        "1.0.0"
+        "3.10.1"
       ],
       "description": "Shared OpenSearch search/analytics container (single node).",
       "commands": [],
@@ -179,10 +174,9 @@
     {
       "name": "postgres",
       "type": "ASSET",
-      "version": "2.0.0",
+      "version": "19.0",
       "versions": [
-        "2.0.0",
-        "1.0.0"
+        "19.0"
       ],
       "description": "Shared PostgreSQL database container.",
       "commands": [],
@@ -191,10 +185,9 @@
     {
       "name": "redis",
       "type": "ASSET",
-      "version": "1.1.0",
+      "version": "8.12.2",
       "versions": [
-        "1.1.0",
-        "1.0.0"
+        "8.12.2"
       ],
       "description": "Shared Redis container.",
       "commands": [],
@@ -203,10 +196,9 @@
     {
       "name": "silo",
       "type": "ASSET",
-      "version": "1.1.0",
+      "version": "2026.12.7",
       "versions": [
-        "1.1.0",
-        "1.0.0"
+        "2026.12.7"
       ],
       "description": "Shared Silo (MinIO fork) S3-compatible Object Storage Container.",
       "commands": [],
@@ -215,9 +207,9 @@
     {
       "name": "sqs",
       "type": "ASSET",
-      "version": "1.0.0",
+      "version": "1.7.1",
       "versions": [
-        "1.0.0"
+        "1.7.1"
       ],
       "description": "Shared SQS-compatible queue container (ElasticMQ).",
       "commands": [],

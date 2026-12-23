@@ -55,26 +55,41 @@ catalog version a client reads, the latest plug *files* are served from the
 in-class (`plug_type`); the flat layout carries no type information.
 
 **Plug versions — per-plug tags.** Every released plug version is pinned by a
-git tag `<plug>/<version>` (e.g. `redis/1.1.0`) on the last commit that
-declared that version. `fin plugs install|update|rollback <name> --version=X`
-downloads the file from that tag:
+git tag `<plug>/<version>` (e.g. `redis/8.12.2`) on the commit that released
+it. `fin plugs install|update|rollback <name> --version=X` downloads the file
+from that tag:
 
 ```
-fin plugs install redis --version=1.1.0
-  → https://raw.githubusercontent.com/sharanvelu/fin-plugs/refs/tags/redis/1.1.0/plugs/redis.py
+fin plugs install redis --version=8.12.2
+  → https://raw.githubusercontent.com/sharanvelu/fin-plugs/refs/tags/redis/8.12.2/plugs/redis.py
 ```
+
+**The version scheme.** An ASSET plug's version **is its image's version**,
+and its image must be pinned to an exact tag: `redis:8.12.2-alpine` →
+`8.12.2`, `postgres:19.0-alpine` → `19.0`, `getmeili/meilisearch:v1.60.2` →
+`1.60.2`. Non-semver tags map to numbers: date releases
+(`RELEASE.2026-12-07T07-00-00Z`) → `2026.12.7`; SQL Server's
+`2025-CU11-GDR1-ubuntu-24.04` → `2025.11.1` (year.CU.GDR). A change to the plug
+that keeps its image adds a revision (`8.12.2` → `8.12.2-1` → `8.12.2-2`); a
+new image starts plain again. APP plugs whose image comes from the project's
+`.env` (laravel, django) keep their own semver (`1.0.0`, `1.1.0`, …), as does
+`minio` for now (`IMAGE_RULE_EXEMPT` in `plug_versions.py`: MinIO no longer
+publishes public images, so there is no exact tag to pin). Versions
+compare numerically: `8.12.2` < `8.12.2-1` < `8.12.3`.
 
 `scripts/plug_versions.py` owns the tags: `catalog-release.yml` runs
 `plug_versions.py missing` on every push to master and creates the tags it
 lists (through the REST API) *before* regenerating the catalog; `catalog.yml`
-runs `plug_versions.py check` on PRs. A tag is immutable, so **a plug that
-changes must bump its `version`**: the check fails when a file differs from the
-tag of its current version, or when a version is lower than one already
-released. The catalog (schema 2) lists each plug's `versions` — its tags plus
-the current version, newest first, so a PR that bumps a version already lists
-it — and a top-level `version_files_base_url`
-(`…/refs/tags/{name}/{version}`) to which an entry's `file` is appended. The
-existing history was backfilled with `plug_versions.py backfill`.
+runs `plug_versions.py check` on PRs. The check enforces the scheme (an ASSET
+plug whose image isn't an exact pin, or whose version doesn't match it, fails)
+and immutability: a tag never moves, so **a plug that changes needs a new
+version** — the check fails when a file differs from the tag of its current
+version, or when a version is lower than one already released. The catalog
+(schema 2) lists each plug's `versions` — its tags plus the current version,
+newest first, so a PR that releases a new version already lists it — and a
+top-level `version_files_base_url` (`…/refs/tags/{name}/{version}`) to which an
+entry's `file` is appended. Versions start at the image-pinned releases;
+earlier 1.x/2.x plug numbering was retired and is not installable.
 
 **TODO — plug service.** Tags are an interim backend. The plan is a separate
 Next.js app that the fin CLI calls over REST: one endpoint returns a plug's

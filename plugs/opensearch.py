@@ -21,7 +21,7 @@ from fincli.plugs.base import VolumeMount
 
 class OpenSearchPlug(FinPlug):
     name = "opensearch"
-    version = "1.0.0"
+    version = "3.10.1"
     plug_type = PlugType.ASSET
     description = "Shared OpenSearch search/analytics container (single node)."
 
@@ -29,7 +29,7 @@ class OpenSearchPlug(FinPlug):
         return [
             ContainerSpec(
                 service="opensearch",
-                image="opensearchproject/opensearch:3",
+                image="opensearchproject/opensearch:3.10.1",
                 container_name="fin_opensearch",
                 environment={
                     "cluster.name": "fin_opensearch_cluster",

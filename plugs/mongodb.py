@@ -12,7 +12,7 @@ from fincli.plugs.base import VolumeMount
 
 class MongoDBPlug(FinPlug):
     name = "mongodb"
-    version = "2.0.0"
+    version = "9.0.9"
     plug_type = PlugType.ASSET
     description = "Shared MongoDB database container."
 
@@ -20,7 +20,7 @@ class MongoDBPlug(FinPlug):
         return [
             ContainerSpec(
                 service="mongodb",
-                image="mongo:9",
+                image="mongo:9.0.9",
                 container_name="fin_mongodb",
                 environment={
                     "MONGO_INITDB_ROOT_USERNAME": Config.ASSET_USERNAME,

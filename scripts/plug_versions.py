@@ -2,22 +2,33 @@
 """Per-plug version tags — the source of installable plug versions.
 
 Every released plug version is pinned by a git tag named ``<plug>/<version>``
-(e.g. ``redis/1.1.0``) that points at the last commit carrying that version.
+(e.g. ``redis/8.12.2``) that points at the commit that released it.
 ``fin plugs install <name> --version=X`` downloads the plug file from that tag
 (``raw.githubusercontent.com/.../refs/tags/<plug>/<version>/plugs/<plug>.py``),
 and ``scripts/build_catalog.py`` lists each plug's tagged versions in
 ``catalog.json``.
 
-A tag is immutable: once ``redis/1.1.0`` exists, ``plugs/redis.py`` may only
-change together with a version bump. ``check`` enforces that in CI.
+Versioning scheme:
+
+* An ASSET plug's version **is its image's version**: ``redis:8.12.2-alpine``
+  -> ``8.12.2``. Images must be pinned to an exact tag. Non-semver tags map to
+  numbers: date releases ``RELEASE.2026-12-07T07-00-00Z`` -> ``2026.12.7``;
+  SQL Server ``2025-CU11-GDR1-ubuntu-24.04`` -> ``2025.11.1`` (year.CU.GDR).
+* A change to the plug that keeps its image adds a revision:
+  ``8.12.2`` -> ``8.12.2-1`` -> ``8.12.2-2``; a new image starts plain again.
+* APP plugs whose image comes from the project's ``.env`` (laravel, django)
+  keep their own semantic versions (``1.0.0``, ``1.1.0``, ...), as do the
+  plugs listed in ``IMAGE_RULE_EXEMPT`` (currently minio).
+
+A tag is immutable: once ``redis/8.12.2`` exists, ``plugs/redis.py`` may only
+change together with a new version. ``check`` enforces both rules in CI.
 
 Usage:
     python3 scripts/plug_versions.py missing     # "<tag> <sha>" for each untagged current version
-    python3 scripts/plug_versions.py backfill    # same, for every version in git history
-    python3 scripts/plug_versions.py check       # exit 1 if a plug changed without a version bump
+    python3 scripts/plug_versions.py check       # exit 1 on a scheme or immutability violation
 
-``missing`` and ``backfill`` only print; CI (or a maintainer) creates the tags.
-Tags must be present locally (``git fetch --tags``) for accurate results.
+``missing`` only prints; CI creates the tags. Tags must be present locally
+(``git fetch --tags``) for accurate results.
 """
 
 from __future__ import annotations
@@ -31,15 +42,45 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGS_DIR = REPO_ROOT / "plugs"
 
-#: Plug versions are plain X.Y.Z.
-_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+#: A plug version: dotted numbers, optionally a ``-<revision>`` (``8.12.2-1``).
+_VERSION_RE = re.compile(r"^\d+(\.\d+)*(-[1-9]\d*)?$")
 #: The class attribute every plug declares: ``    version = "1.2.3"``.
 _VERSION_ATTR_RE = re.compile(r'^\s+version\s*=\s*["\']([^"\']+)["\']', re.M)
 
 
-def version_key(version: str) -> tuple[int, ...]:
-    """Sort key for X.Y.Z versions (numeric, not lexical)."""
-    return tuple(int(part) for part in version.split("."))
+def version_key(version: str) -> tuple[tuple[int, ...], int]:
+    """Sort key: numeric base, then revision (``8.12.2`` < ``8.12.2-1`` < ``8.12.3``)."""
+    base, _, revision = version.partition("-")
+    return tuple(int(part) for part in base.split(".")), int(revision or 0)
+
+
+def base_version(version: str) -> str:
+    """The version without its revision: ``8.12.2-1`` -> ``8.12.2``."""
+    return version.partition("-")[0]
+
+
+def image_version(image: str) -> str | None:
+    """The version an image reference pins, or None if it is not pinned.
+
+    ``redis:8.12.2-alpine`` -> ``8.12.2``; ``getmeili/meilisearch:v1.60.2`` ->
+    ``1.60.2``; ``...:RELEASE.2026-12-07T07-00-00Z`` -> ``2026.12.7``;
+    ``mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04`` ->
+    ``2025.11.1``. Untagged, ``latest`` and major-only (``redis:8``) references
+    are not exact pins.
+    """
+    name = image.rsplit("/", 1)[-1]
+    if ":" not in name:
+        return None
+    tag = name.split(":", 1)[1]
+    release = re.match(r"^RELEASE\.(\d{4})-(\d{2})-(\d{2})T", tag)
+    if release:
+        return ".".join(str(int(part)) for part in release.groups())
+    cumulative = re.match(r"^(\d{4})-CU(\d+)(?:-GDR(\d+))?-", tag)
+    if cumulative:
+        year, cu, gdr = cumulative.groups()
+        return f"{year}.{int(cu)}.{int(gdr or 0)}"
+    numeric = re.match(r"^v?(\d+(?:\.\d+)+)(?:-|$)", tag)
+    return numeric.group(1) if numeric else None
 
 
 def tag_name(plug: str, version: str) -> str:
@@ -69,7 +110,7 @@ def tagged_versions() -> dict[str, set[str]]:
     versions: dict[str, set[str]] = {}
     for tag in out.split():
         plug, _, version = tag.rpartition("/")
-        if plug and "/" not in plug and _SEMVER_RE.match(version):
+        if plug and "/" not in plug and _VERSION_RE.match(version):
             versions.setdefault(plug, set()).add(version)
     return versions
 
@@ -101,38 +142,72 @@ def missing_tags() -> list[tuple[str, str]]:
     ]
 
 
-def backfill_tags() -> list[tuple[str, str]]:
-    """``(tag, sha)`` for every untagged version in each plug file's history.
-
-    Each version is pinned to the *newest* commit that still declared it —
-    the final state of that version before the next bump.
-    """
-    tagged = tagged_versions()
-    result = []
-    for plug in current_plugs():
-        rel = f"plugs/{plug}.py"
-        seen: set[str] = set()
-        for sha in _git("log", "--format=%H", "--", rel).split():
-            try:
-                source = _git("show", f"{sha}:{rel}")
-            except subprocess.CalledProcessError:
-                continue  # file deleted in this commit
-            version = declared_version(source)
-            if not version or not _SEMVER_RE.match(version) or version in seen:
-                continue
-            seen.add(version)
-            if version not in tagged.get(plug, set()):
-                result.append((tag_name(plug, version), sha))
-    return result
-
-
 def check() -> list[str]:
+    """All versioning problems (scheme + immutability); empty when clean."""
+    return check_images() + check_tags()
+
+
+#: ASSET plugs exempt from the image-version rule, with the reason. Keep this
+#: short-lived: an exempt plug's image can change under the same version.
+IMAGE_RULE_EXEMPT = {
+    "minio": (
+        "MinIO stopped publishing public images (quay.io/minio/minio needs a "
+        "login, Docker Hub's minio/minio is gone), so there is no exact tag to "
+        "pin; silo is the maintained fork"
+    ),
+}
+
+
+def check_images() -> list[str]:
+    """ASSET plugs must pin an exact image and carry its version.
+
+    Loads every plug through fincli's loader (imported lazily, so the tag
+    helpers above work without fincli installed).
+    """
+    from fincli.core.env import ProjectEnv
+    from fincli.plugs.base import PlugType
+    from fincli.plugs.loader import load_plug_file
+
+    env = ProjectEnv(cwd=REPO_ROOT, values={})  # ASSET specs ignore project values
+
+    problems = []
+    for path in sorted(PLUGS_DIR.glob("*.py")):
+        lp = load_plug_file(path)
+        if lp is None:
+            problems.append(f"{path.stem}: failed to load (see warning above)")
+            continue
+        plug = lp.instance
+        if plug.plug_type != PlugType.ASSET:
+            continue  # APP plugs' images come from the project's .env
+        if plug.name in IMAGE_RULE_EXEMPT:
+            continue
+        version = str(plug.version)
+        for spec in plug.asset_specs(env):
+            pinned = image_version(spec.image)
+            if pinned is None:
+                problems.append(
+                    f"{plug.name}: image '{spec.image}' is not pinned to an "
+                    "exact version — use a full tag (e.g. redis:8.12.2-alpine)"
+                )
+            elif base_version(version) != pinned:
+                problems.append(
+                    f"{plug.name}: version {version} does not match its image "
+                    f"'{spec.image}' — it must be {pinned} (or {pinned}-N for a "
+                    "plug-only change)"
+                )
+    return problems
+
+
+def check_tags() -> list[str]:
     """Problems that would break version immutability; empty when clean."""
     tagged = tagged_versions()
     problems = []
     for plug, version in current_plugs().items():
-        if not _SEMVER_RE.match(version):
-            problems.append(f"{plug}: version '{version}' is not X.Y.Z")
+        if not _VERSION_RE.match(version):
+            problems.append(
+                f"{plug}: version '{version}' is not a plug version "
+                "(dotted numbers, optional -N revision, e.g. 8.12.2 or 8.12.2-1)"
+            )
             continue
         versions = tagged.get(plug, set())
         rel = f"plugs/{plug}.py"
@@ -142,7 +217,7 @@ def check() -> list[str]:
                 problems.append(
                     f"{plug}: {rel} changed but its version is still {version}, "
                     f"which is already released (tag {tag_name(plug, version)}) "
-                    "— bump the plug's version"
+                    "— release it as a new version (a -N revision if the image is unchanged)"
                 )
         elif versions and version_key(version) < max(map(version_key, versions)):
             newest = max(versions, key=version_key)
@@ -157,7 +232,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("action", choices=("missing", "backfill", "check"))
+    parser.add_argument("action", choices=("missing", "check"))
     args = parser.parse_args()
 
     if args.action == "check":
@@ -168,8 +243,7 @@ def main() -> int:
             print("plug versions OK.")
         return 1 if problems else 0
 
-    pairs = missing_tags() if args.action == "missing" else backfill_tags()
-    for tag, sha in pairs:
+    for tag, sha in missing_tags():
         print(f"{tag} {sha}")
     return 0
 
