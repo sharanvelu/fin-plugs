@@ -1,0 +1,83 @@
+# Plug versions for every PR: a PR must fail when it breaks the plug version
+# scheme (asset version == pinned image version) or changes a plug — its
+# <name>.py or its README.md — whose version is already published in the plug
+# registry, or lowers a version. The check reads the registry's public API
+# (scripts/plug_versions.py check); developers run the same command locally.
+#
+# The push-to-master publishing side lives in publish.yml.
+#
+# Required status check: "Plugs Gate" (only the gate — the check job is
+# path-filtered and may legitimately be skipped).
+
+name: plugs
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: plugs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      plugs: ${{ steps.filter.outputs.plugs || 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            plugs:
+              - 'plugs/**'
+              - 'scripts/**'
+              - '.github/workflows/plugs.yml'
+              - '.github/actions/setup/**'
+
+  check:
+    name: plug versions
+    needs: changes
+    if: needs.changes.outputs.plugs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+
+      - name: Check plug versions (scheme + published versions unchanged)
+        env:
+          FIN_REGISTRY_URL: ${{ vars.FIN_REGISTRY_URL }}
+        run: python scripts/plug_versions.py check
+
+  gate:
+    name: Plugs Gate
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any needed job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - name: All good
+        run: echo "All jobs succeeded or were skipped as not relevant."

@@ -43,7 +43,7 @@ def _parse_form(request) -> dict:
 
 
 def test_metadata_comes_from_the_real_plug():
-    meta = pp.plug_metadata(REPO_ROOT / "plugs" / "redis.py")
+    meta = pp.plug_metadata(REPO_ROOT / "plugs" / "redis" / "redis.py")
     assert meta["name"] == "redis"
     assert meta["type"] == "ASSET"
     assert meta["version"]
@@ -51,7 +51,7 @@ def test_metadata_comes_from_the_real_plug():
 
 
 def test_build_request_sends_every_field_and_the_file():
-    path = REPO_ROOT / "plugs" / "laravel.py"
+    path = REPO_ROOT / "plugs" / "laravel" / "laravel.py"
     meta = pp.plug_metadata(path)
     request = pp.build_request(
         "https://registry.test/", "fpc_id", "fps_secret", path, meta
@@ -77,6 +77,65 @@ def registry_env(monkeypatch):
     monkeypatch.setenv("FIN_REGISTRY_URL", "https://registry.test")
     monkeypatch.setenv("FIN_REGISTRY_CLIENT_ID", "fpc_id")
     monkeypatch.setenv("FIN_REGISTRY_CLIENT_SECRET", "fps_secret")
+
+
+def test_main_sends_each_plugs_readme_and_manifest(registry_env, monkeypatch):
+    sent = {}
+
+    def fake_publish(request):
+        sent[request.full_url.split("/plugs/")[1].split("/")[0]] = _parse_form(request)
+        return 201, {}
+
+    monkeypatch.setattr(pp, "publish", fake_publish)
+    assert pp.main(["redis"]) == 0
+    form = sent["redis"]
+    readme = (REPO_ROOT / "plugs" / "redis" / "README.md").read_bytes()
+    assert form["docs"] == ("README.md", readme)
+    filename, manifest = form["manifest"]
+    assert filename == "manifest.json"
+    assert json.loads(manifest)["name"] == "redis"
+    assert json.loads(manifest)["version"] == form["version"]
+
+
+def test_build_request_without_docs_sends_only_the_file():
+    path = REPO_ROOT / "plugs" / "redis" / "redis.py"
+    form = _parse_form(
+        pp.build_request("https://r.test", "i", "s", path, pp.plug_metadata(path))
+    )
+    assert "docs" not in form and "manifest" not in form
+
+
+def test_plug_docs_refuses_a_missing_or_invalid_readme(tmp_path):
+    plug = tmp_path / "demo" / "demo.py"
+    plug.parent.mkdir()
+    plug.write_text("x = 1\n")
+    with pytest.raises(SystemExit, match="README.md is missing"):
+        pp.plug_docs(plug)
+    (plug.parent / "README.md").write_text("## No frontmatter\n")
+    with pytest.raises(SystemExit, match="frontmatter"):
+        pp.plug_docs(plug)
+
+
+@pytest.mark.parametrize(
+    "readme, problem",
+    [
+        (b"---\ntitle: X\nsummary: Y\n---\nok `<name>` and a < b\n", None),
+        (b"---\ntitle: \"X\"\nsummary: 'Y'\n---\n", None),
+        (b"## nope\n", "frontmatter block"),
+        (b"---\ntitle: X\n---\n", "summary is required"),
+        (b"---\ntitle: X\nsummary: Y\n---\nHi <b>x</b>\n", "raw HTML"),
+        (b"---\ntitle: X\nsummary: Y\n---\n<!-- c -->\n", "raw HTML"),
+        (b"---\ntitle: X\nsummary: Y\n---\n```\n<div>\n", "never closed"),
+        (b"---\ntitle: X\nsummary: Y\n---\n```html\n<div>\n```\n", None),
+        (b"\xff\xfe", "not valid UTF-8"),
+    ],
+)
+def test_docs_problems_mirror_the_registry(readme, problem):
+    problems = pp.docs_problems(readme)
+    if problem is None:
+        assert problems == []
+    else:
+        assert any(problem in p for p in problems), problems
 
 
 def test_main_reports_published_unchanged_and_errors(registry_env, monkeypatch, capsys):
@@ -125,11 +184,12 @@ def test_main_rejects_unknown_plugs(registry_env, capsys):
 def test_dry_run_publishes_nothing(monkeypatch, capsys):
     monkeypatch.setattr(pp, "publish", lambda request: pytest.fail("published"))
     assert pp.main(["--dry-run", "redis"]) == 0
-    assert "would publish redis" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "would publish redis" in out and "with docs" in out
 
 
 def test_build_request_marks_backfills():
-    path = REPO_ROOT / "plugs" / "redis.py"
+    path = REPO_ROOT / "plugs" / "redis" / "redis.py"
     meta = pp.plug_metadata(path)
     plain = _parse_form(pp.build_request("https://r.test", "i", "s", path, meta))
     backfill = _parse_form(

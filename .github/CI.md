@@ -21,7 +21,7 @@ Mirrors the [fin repo's CI architecture](https://github.com/sharanvelu/fin)
 | ---------------------- | ------------------------- | ------------------------------------------------------------------- |
 | `Tests Gate`           | `tests.yml`               | pytest (py 3.11–3.13); plug-contract checks; `fin plugs list` smoke |
 | `Code Style Gate`      | `code-style.yml`          | `ruff check` + `ruff format --check` (check-only, never rewrites)   |
-| `Catalog Gate`         | `catalog.yml`             | `scripts/build_catalog.py --check` — catalog.json matches plugs/    |
+| `Plugs Gate`           | `plugs.yml`               | `scripts/plug_versions.py check` — scheme + registry immutability   |
 | `Static Analysis Gate` | `static-code-analyze.yml` | actionlint + zizmor when `.github/**` changes                       |
 | `PR Title Lint`        | `pr-title.yml`            | Conventional Commits on the PR title (squash-merge commit message)  |
 | `Dependency Review`    | `dependency-review.yml`   | blocks newly-introduced vulnerable deps (moderate+; github-actions) |
@@ -43,35 +43,31 @@ the tool repo's pinned versions. This repo pins no QA-tool versions of its
 own, so the two repos can never disagree; ruff *rule selection* lives here in
 `ruff.toml` (pinned explicitly — never ruff's floating defaults).
 
-## Catalog release flow
+## Publish flow
 
 ```
+pull request
+  → plugs.yml (Plugs Gate): scripts/plug_versions.py check
+      version scheme (asset version == pinned image)
+      registry immutability via the public API: a published version's
+      <name>.py and README.md unchanged; new versions only go up
 push to master
-  → catalog-release.yml regenerates catalog.json via the real fincli loader
-      unchanged vs the `latest` release's asset?  → stop (no empty releases)
-      changed → publish release <X.Y.(Z+1)> with catalog.json attached
-                (previous 1.1.2 → this build 1.1.3; 1.0.0 when none exist)
-              → replace the catalog.json asset on the rolling `latest` release
+  → publish.yml: scripts/publish_plugs.py
+      every plug's current version → POST /api/v1/plugs/<name>/versions
+      (file + README.md + generated manifest.json); identical → 200
 ```
 
-- The numbered releases are what GitHub's native
-  `releases/latest/download/catalog.json` URL (fetched by the fin CLI)
-  resolves to — keep them **non-prerelease and non-draft**.
-- If GitHub's **immutable releases** setting is ever enabled here, the rolling
-  `latest` release's `--clobber` upload will start failing; delete the rolling
-  release — the numbered releases already serve the CLI. (The fin repo was
-  bitten by exactly this.)
-- Plug files are always served from the master branch raw URLs (the catalog's
-  `files_base_url`); releases only distribute the catalog itself.
-- Before the catalog is regenerated, `scripts/publish_plugs.py` uploads every
-  plug's current version to the plug registry (hosted by `fin-site`). It runs
-  only when the repo variable `FIN_REGISTRY_URL` is set, with the secrets
-  `FIN_REGISTRY_CLIENT_ID` / `FIN_REGISTRY_CLIENT_SECRET` (an API client from
-  the site's admin panel, `/ap/clients`). It is idempotent; a `409` (changed
-  released version) fails the release.
-
-PR-side freshness (`Catalog Gate`) guarantees the committed `catalog.json`
-never drifts from `plugs/`, so master regenerations are near-always no-ops.
+- The registry is hosted by `fin-site` (see its `REGISTRY.md`). Publishing
+  runs only when the repo variable `FIN_REGISTRY_URL` is set, with the
+  secrets `FIN_REGISTRY_CLIENT_ID` / `FIN_REGISTRY_CLIENT_SECRET` (an API
+  client from the site's admin panel, `/ap/clients`). It is idempotent; a
+  `409` (a changed published version) fails the run — the Plugs Gate should
+  have caught it on the PR.
+- The PR check reads `FIN_REGISTRY_URL` too (default
+  `https://fin.sharan.dev`), unauthenticated.
+- A successful publish revalidates the docs site's plug pages, so docs go
+  live without a site deploy.
+- Older image lines are published by hand with `scripts/backfill_plugs.py`.
 
 ## Housekeeping
 
@@ -87,10 +83,10 @@ never drifts from `plugs/`, so master regenerations are near-always no-ops.
   its own; plugs are typed against fincli's API and the tool repo runs its own
   static analysis. The workflow keeps only the actionlint + zizmor job.
 - **`codeql.yml`** — alerts-only (never a required check) and heavyweight for
-  ~6 small declarative plug files already covered by the contract tests and
+  ~17 small declarative plug files already covered by the contract tests and
   zizmor; revisit if the plug library grows real logic.
 - **`build-check.yml` / `tag.yml` / `build.yml`** — nothing to package here;
-  the catalog release flow above is this repo's whole release story.
+  the publish flow above is this repo's whole release story.
 
 ## Hardening conventions (apply to every workflow)
 
@@ -99,7 +95,7 @@ never drifts from `plugs/`, so master regenerations are near-always no-ops.
 - `actions/checkout` with `persist-credentials: false`.
 - `timeout-minutes` on every job.
 - A `concurrency` group per workflow — cancel-in-progress on PR workflows;
-  NOT on `catalog-release.yml` (never cancel a half-finished publish).
+  NOT on `publish.yml` (never cancel a half-finished publish).
 - Toolchain setup only via the shared composite action
   [`actions/setup`](actions/setup/action.yml) — one place to bump Python.
 - CI is check-only: it never reformats, auto-fixes, or commits code.

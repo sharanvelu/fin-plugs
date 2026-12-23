@@ -1,0 +1,48 @@
+# Publish plug versions on every push to master: every plug's current
+# version — its <name>.py, its README.md and the manifest.json generated from
+# it (scripts/plug_manifest.py) — is uploaded to the plug registry hosted by
+# fin-site (sharanvelu/fin-site, REGISTRY.md), which the fin CLI installs from
+# and the docs site renders plug pages from. Idempotent: an already-published
+# identical version answers 200. Versions are immutable there (file and
+# docs), which the PR-side `plug_versions.py check` (plugs.yml) enforces
+# before merge. Older image lines are published by hand with
+# scripts/backfill_plugs.py.
+#
+# Skipped until the registry is set up: the repo variable FIN_REGISTRY_URL
+# plus the client secrets, created in fin-site's admin panel under
+# /ap/clients.
+
+name: publish
+
+on:
+  push:
+    branches: [master]
+
+permissions: {}
+
+# Never cancel an in-flight publish — queue instead.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish plug versions
+    if: vars.FIN_REGISTRY_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+
+      - name: Publish plug versions to the registry
+        env:
+          FIN_REGISTRY_URL: ${{ vars.FIN_REGISTRY_URL }}
+          FIN_REGISTRY_CLIENT_ID: ${{ secrets.FIN_REGISTRY_CLIENT_ID }}
+          FIN_REGISTRY_CLIENT_SECRET: ${{ secrets.FIN_REGISTRY_CLIENT_SECRET }}
+        run: python scripts/publish_plugs.py

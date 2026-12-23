@@ -1,7 +1,7 @@
 """Shared pytest fixtures for the fin-plugs test suite.
 
 The suite loads the *real* plugs in this repo (one file per plug under
-``plugs/``) through the real fincli loader's single-file path, but is
+``plugs/<name>/``) through the real fincli loader's single-file path, but is
 otherwise hermetic: it must NEVER touch a real Docker daemon or the developer's
 real ``~/.fin`` data dir. Two autouse mechanisms enforce that:
 
@@ -30,7 +30,7 @@ import pytest
 from fincli.config import Config
 from fincli.core import docker_client as docker_client_mod
 
-#: This repository's root; the bundled plugs live in ``plugs/<name>.py``.
+#: This repository's root; the bundled plugs live in ``plugs/<name>/<name>.py``.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -106,7 +106,7 @@ def isolate_config(tmp_path, monkeypatch):
 
     Guards against tests writing to the developer's real ~/.fin. PLUGS_DIR
     defaults to an empty tmp tree; plug-loading tests bypass discovery and
-    load each ``plugs/<name>.py`` directly via ``load_plug_file`` (see
+    load each ``plugs/<name>/<name>.py`` directly via ``load_plug_file`` (see
     ``load_plug`` in test_bundled_plugs.py).
     """
     data_dir = tmp_path / "fin-data"

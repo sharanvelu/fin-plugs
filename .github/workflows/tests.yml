@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # all tags: test_catalog compares against tagged plug versions
+          fetch-depth: 0 # full history: backfill tests read plugs at backfill_plugs.BASE_COMMIT
 
       - uses: $/.github/actions/setup
         with:
@@ -125,7 +125,8 @@ jobs:
           FIN_DATA_DIR="$(mktemp -d)"
           export FIN_DATA_DIR
           mkdir -p "$FIN_DATA_DIR/plugs"
-          cp plugs/*.py "$FIN_DATA_DIR/plugs/"
+          # Installed layout is flat: plugs/<name>/<name>.py -> <name>.py
+          cp plugs/*/*.py "$FIN_DATA_DIR/plugs/"
 
           out="$(python -m fincli plugs list)"
           echo "$out"
@@ -133,7 +134,7 @@ jobs:
           # `fin plugs list` exits 0 even when nothing loads — verify every
           # plug in the repo appears in the listing with Status "loaded".
           fail=0
-          for f in plugs/*.py; do
+          for f in plugs/*/*.py; do
             name="$(basename "$f" .py)"
             if ! echo "$out" | grep -E "\b${name}\b.*\bloaded\b" >/dev/null; then
               echo "::error::plug '$name' is missing from 'fin plugs list' or not loaded"

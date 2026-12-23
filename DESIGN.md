@@ -29,40 +29,48 @@ atomically, while plugs remain user-serviceable text: installable by fetching
 a single file, editable in place, hackable without a toolchain. This repo is
 that writable half.
 
-**Distribution — the raw-URL contract.** Every plug is exactly one lowercase
-file, `plugs/<name>.py`, whose filename equals the class's declared `name`.
-That makes the install URL deterministic from the plug name alone:
+**Distribution — the plug registry.** Plugs are distributed by a plug
+registry hosted inside the docs site (the `fin-site` repo; design in its
+`REGISTRY.md`): metadata in NeonDB, files in Neon Object Storage. This repo
+is only the *source*; the registry is the only distribution channel (the
+earlier raw-GitHub-URL install contract, `catalog.json`, the GitHub catalog
+releases and the `<plug>/<version>` git tags are retired).
 
 ```
-fin plugs install <name>
-  → https://raw.githubusercontent.com/sharanvelu/fin-plugs/master/plugs/<name>.py
-fin plugs search <query>
-  → https://github.com/sharanvelu/fin-plugs/releases/latest/download/catalog.json
+plugs/<name>/<name>.py  ─┐
+plugs/<name>/README.md  ─┼─ publish_plugs.py (push to master) ─► POST /api/v1/plugs/<name>/versions
+plug_manifest.py ────────┘     file + docs (README.md) + manifest (manifest.json)
+fin plugs search|install|update ─► GET /api/v1/plugs/…  (…/versions/<v>/source)
+docs site /docs/plugs/<name>[/<version>] ─► the version's README + manifest
 ```
 
-Renaming or moving a file under `plugs/` is therefore a **breaking change**
-for installs — plug filenames are public API. `catalog.json` (the search
-index: name, type, version, versions, description, commands, file per plug) is generated
-by `scripts/build_catalog.py` and never hand-edited. CI keeps it honest twice
-over: PRs fail if the committed copy drifts, and every push to `master`
-publishes the regenerated catalog to GitHub Releases — a new incremental
-patch version (`1.1.2` → `1.1.3`, pinned forever) plus the rolling `latest`
-release, whose asset is always replaced. The CLI fetches via
-`releases/latest/download/` — GitHub's redirect to the newest numbered
-release's asset. The catalog only indexes: whichever
-catalog version a client reads, the latest plug *files* are served from the
-`master` branch (the catalog's `files_base_url`). A plug's type is declared
-in-class (`plug_type`); the flat layout carries no type information.
+On every push to master, `scripts/publish_plugs.py` uploads each plug's
+current version (name, version, type, description, commands, the file, its
+README and its generated manifest) to the private API, authenticated with an
+API client created in the site's admin panel. Re-publishing an identical
+version is a no-op; a changed file or README under a published version, or a
+lower version, is rejected (`409`). Editors can **yank** a version: it leaves
+search and `latest`, but an exact `--version` install still resolves it.
 
-**Plug versions — per-plug tags.** Every released plug version is pinned by a
-git tag `<plug>/<version>` (e.g. `redis/8.12.2`) on the commit that released
-it. `fin plugs install|update|rollback <name> --version=X` downloads the file
-from that tag:
+**One folder per plug.** Every plug is a lowercase folder `plugs/<name>/`
+holding `<name>.py` — whose class declares `name = "<name>"` — and
+`README.md`. The registry stores and serves the file as `<name>.py`, and Fin
+installs it flat into `~/.fin/plugs`, so the installed layout never sees the
+folder. Renaming a plug is a breaking change (it is the registry name). A
+plug's type is declared in-class (`plug_type`); the layout carries no type
+information.
 
-```
-fin plugs install redis --version=8.12.2
-  → https://raw.githubusercontent.com/sharanvelu/fin-plugs/refs/tags/redis/8.12.2/plugs/redis.py
-```
+**Docs live with the plug, versioned with it.** `README.md` is the plug's
+page on the docs site: a frontmatter (`title`, `summary`) and Markdown prose.
+The structured facts — env vars (`env_spec()`), commands, containers (image,
+ports, volumes) — are not written by hand: `scripts/plug_manifest.py` loads
+the plug through fincli and serializes them to `manifest.json` (schema 1,
+deterministic, home and project paths made portable as `~` and `<project>`),
+and the site renders them as tables. Both are stored per version, so
+`/docs/plugs/<name>/<version>` shows exactly the docs that version shipped
+with. The manifest is derived from the file, so the registry compares only
+the file and the README when deciding whether a re-publish is identical; the
+manifest stored at first publish stays.
 
 **The version scheme.** An ASSET plug's version **is its image's version**,
 and its image must be pinned to an exact tag: `redis:8.12.2-alpine` →
@@ -70,41 +78,22 @@ and its image must be pinned to an exact tag: `redis:8.12.2-alpine` →
 `1.60.2`. Non-semver tags map to numbers: date releases
 (`RELEASE.2026-12-07T07-00-00Z`) → `2026.12.7`; SQL Server's
 `2025-CU11-GDR1-ubuntu-24.04` → `2025.11.1` (year.CU.GDR). A change to the plug
-that keeps its image adds a revision (`8.12.2` → `8.12.2-1` → `8.12.2-2`); a
-new image starts plain again. APP plugs whose image comes from the project's
-`.env` (laravel, django) keep their own semver (`1.0.0`, `1.1.0`, …), as does
-`minio` for now (`IMAGE_RULE_EXEMPT` in `plug_versions.py`: MinIO no longer
-publishes public images, so there is no exact tag to pin). Versions
-compare numerically: `8.12.2` < `8.12.2-1` < `8.12.3`.
+— code or README — that keeps its image adds a revision (`8.12.2` →
+`8.12.2-1` → `8.12.2-2`); a new image starts plain again. APP plugs whose
+image comes from the project's `.env` (laravel, django) keep their own semver
+(`1.0.0`, `1.1.0`, …), as does `minio` for now (`IMAGE_RULE_EXEMPT` in
+`plug_versions.py`: MinIO no longer publishes public images, so there is no
+exact tag to pin). Versions compare numerically: `8.12.2` < `8.12.2-1` <
+`8.12.3`.
 
-`scripts/plug_versions.py` owns the tags: `catalog-release.yml` runs
-`plug_versions.py missing` on every push to master and creates the tags it
-lists (through the REST API) *before* regenerating the catalog; `catalog.yml`
-runs `plug_versions.py check` on PRs. The check enforces the scheme (an ASSET
-plug whose image isn't an exact pin, or whose version doesn't match it, fails)
-and immutability: a tag never moves, so **a plug that changes needs a new
-version** — the check fails when a file differs from the tag of its current
-version, or when a version is lower than one already released. The catalog
-(schema 2) lists each plug's `versions` — its tags plus the current version,
-newest first, so a PR that releases a new version already lists it — and a
-top-level `version_files_base_url` (`…/refs/tags/{name}/{version}`) to which an
-entry's `file` is appended. Versions start at the image-pinned releases;
-earlier 1.x/2.x plug numbering was retired and is not installable.
-
-**The plug registry.** Tags and `catalog.json` are being replaced by a plug
-registry hosted inside the docs site (the `fin-site` repo; design in its
-`REGISTRY.md`): plug metadata in NeonDB, plug files in Neon Object Storage.
-On every push to master, `scripts/publish_plugs.py` uploads each plug's
-current version (name, version, type, description, commands, file) to its
-private API, authenticated with an API client created in the site's admin
-panel. Re-publishing an identical version is a no-op; a changed file under a
-released version, or a lower version, is rejected (`409`), so the
-immutability rule holds there as it does for tags. The fin CLI's target is
-the public API: `GET /api/v1/plugs` (search), `GET /api/v1/plugs/{name}`
-(versions), and `GET /api/v1/plugs/{name}/versions/{version|latest}/download`
-(a redirect to a short-lived presigned URL; verify against the version's
-`sha256`). Editors can **yank** a version: it leaves search and `latest`,
-but an exact `--version` install still resolves it.
+`scripts/plug_versions.py check` runs on every PR (`plugs.yml`, the Plugs
+Gate). It enforces the scheme (an ASSET plug whose image isn't an exact pin,
+or whose version doesn't match it, fails) and immutability against the
+registry's public API: when the current version is published, the working
+tree's `<name>.py` and `README.md` must match its `sha256` / `docs_sha256`,
+otherwise the change needs a new version; when it isn't, it must be above the
+plug's `latest_version`. So the registry's `409` on master is a backstop the
+PR check normally pre-empts.
 
 Older majors are published once, by hand, with `scripts/backfill_plugs.py`
 (e.g. `postgres` 16.16, 17.12 and 18.7 next to 19.0). It renders each from
@@ -113,11 +102,8 @@ and that its mounts match the image's declared `VOLUME`s and data directory
 (read from the registry, nothing pulled; Postgres <= 17 keeps data in
 `/var/lib/postgresql/data`, 18+ in `/var/lib/postgresql`), then uploads it
 with `backfill=true`. The registry accepts it below the newest version but
-never lets it become `latest`.
-
-Transition: both backends run side by side until fincli (`fin-v2`) reads the
-registry. After that, tag creation and the catalog release
-(`catalog-release.yml`, `build_catalog.py`, `catalog.json`) are retired.
+never lets it become `latest`. Backfilled lines were published without docs;
+their docs pages fall back to the nearest newer version's docs.
 
 **The consequence — the import rule.** Because the embedded interpreter has no
 site-packages, a plug may import only:
@@ -230,9 +216,11 @@ Inside `primary_spec` the plugs still read defensively
 ## 4. The loader: file-path imports over flat files
 
 `fin-v2/fincli/plugs/loader.py` loads plugs from
-`Config.PLUGS_DIR = ~/.fin/plugs` (moves with `FIN_DATA_DIR`). This repo's
-layout is flat — one `plugs/<name>.py` per plug — and for each file the
-loader:
+`Config.PLUGS_DIR = ~/.fin/plugs` (moves with `FIN_DATA_DIR`). That
+directory is flat — one `<name>.py` per installed plug (this repo's folders,
+`plugs/<name>/<name>.py`, exist only in the source; the registry serves the
+file alone, and `scripts/dev_link.py` links each one in for development) —
+and for each file the loader:
 
 1. imports it **by file path**
    (`importlib.util.spec_from_file_location`) under a synthetic
@@ -251,7 +239,8 @@ are the source of truth.
 
 Flat-layout discovery shipped in fin v0.1.4; earlier releases discovered
 plugs only under the legacy `App/`/`Asset/`/`Global/` type directories. The
-tests and `scripts/build_catalog.py` load each file through the loader's
+tests and the scripts (`plug_manifest.py`, `publish_plugs.py`,
+`plug_versions.py`) load each file through the loader's
 single-file entry point (`load_plug_file`), keeping a small fallback shim for
 the pre-flat `load_plug_dir` API so they still run against an older fincli.
 
@@ -304,7 +293,7 @@ this way.)
 ## 6. Testing model
 
 `tests/test_bundled_plugs.py` exercises the **real** plugs in this repo by
-loading each `plugs/<name>.py` through the real loader's single-file path
+loading each `plugs/<name>/<name>.py` through the real loader's single-file path
 (`load_plug_file`) — so the tests cover the class contract, env specs,
 container specs, and command wiring exactly as `fin up` would see them. Because plugs are declarative, no Docker daemon is involved: handler
 tests substitute a `FakeCtx` recording `ctx.exec` calls and assert the exact

@@ -1,13 +1,13 @@
-"""scripts/plug_versions.py — per-plug version tags (``<plug>/<version>``).
+"""scripts/plug_versions.py — the version scheme and registry immutability.
 
-Each test builds a throwaway git repo so tag/history logic is exercised for
-real without depending on this repository's own tags.
+Registry tests run against a throwaway ``plugs/`` tree and a fake ``fetch``
+standing in for the public registry API, so they never touch the network.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -30,44 +30,6 @@ def _load_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout.strip()
-
-
-@pytest.fixture
-def repo(tmp_path, monkeypatch):
-    """A git repo with a ``plugs/`` dir; ``pv`` is pointed at it."""
-    root = tmp_path / "repo"
-    (root / "plugs").mkdir(parents=True)
-    _git(root, "init", "-q", "-b", "master")
-    _git(root, "config", "user.email", "test@example.com")
-    _git(root, "config", "user.name", "Test")
-    _git(root, "config", "commit.gpgsign", "false")
-    _git(root, "config", "tag.gpgsign", "false")
-    pv = _load_module()
-    monkeypatch.setattr(pv, "REPO_ROOT", root)
-    monkeypatch.setattr(pv, "PLUGS_DIR", root / "plugs")
-    return root, pv
-
-
-def _write_plug(root: Path, name: str, version: str, description: str = "d") -> None:
-    cls = name.title().replace("-", "") + "Plug"
-    (root / "plugs" / f"{name}.py").write_text(
-        PLUG_TEMPLATE.format(
-            cls=cls, name=name, version=version, description=description
-        ),
-        encoding="utf-8",
-    )
-
-
-def _commit(root: Path, message: str) -> str:
-    _git(root, "add", "-A")
-    _git(root, "commit", "-q", "-m", message)
-    return _git(root, "rev-parse", "HEAD")
 
 
 # --------------------------------------------------------------------------- #
@@ -145,7 +107,8 @@ class {cls}(FinPlug):
         "wrong": ("Wrong", "1.0.0", "mysql:9.7.4"),
     }
     for name, (cls, version, image) in cases.items():
-        (plugs / f"{name}.py").write_text(
+        (plugs / name).mkdir()
+        (plugs / name / f"{name}.py").write_text(
             asset.format(cls=cls, name=name, version=version, image=image)
         )
     monkeypatch.setattr(pv, "PLUGS_DIR", plugs)
@@ -176,66 +139,167 @@ def test_declared_version_reads_class_attribute():
 
 
 # --------------------------------------------------------------------------- #
-# tags
+# layout
 # --------------------------------------------------------------------------- #
-def test_tagged_versions_ignores_non_plug_tags(repo):
-    root, pv = repo
-    _write_plug(root, "redis", "1.0.0")
-    _commit(root, "add redis")
-    for tag in ("redis/1.0.0", "redis/1.1.0", "1.0.3", "latest", "redis/beta"):
-        _git(root, "tag", tag)
-    assert pv.tagged_versions() == {"redis": {"1.0.0", "1.1.0"}}
+@pytest.fixture
+def tree(tmp_path, monkeypatch):
+    """A ``plugs/`` tree with one folder per plug; ``pv`` is pointed at it."""
+    pv = _load_module()
+    plugs = tmp_path / "plugs"
+    plugs.mkdir()
+    monkeypatch.setattr(pv, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(pv, "PLUGS_DIR", plugs)
+    return plugs, pv
 
 
-def test_tagged_versions_accepts_revisions_and_short_versions(repo):
-    root, pv = repo
-    _write_plug(root, "redis", "8.12.2")
-    _commit(root, "add redis")
-    for tag in ("redis/8.12.2", "redis/8.12.2-1", "postgres/19.0", "redis/8.x"):
-        _git(root, "tag", tag)
-    assert pv.tagged_versions() == {
-        "redis": {"8.12.2", "8.12.2-1"},
-        "postgres": {"19.0"},
-    }
+def _write_plug(
+    plugs: Path, name: str, version: str, readme: str | None = "docs"
+) -> None:
+    folder = plugs / name
+    folder.mkdir(exist_ok=True)
+    cls = name.title().replace("-", "") + "Plug"
+    (folder / f"{name}.py").write_text(
+        PLUG_TEMPLATE.format(cls=cls, name=name, version=version, description="d"),
+        encoding="utf-8",
+    )
+    if readme is not None:
+        (folder / "README.md").write_text(readme, encoding="utf-8")
 
 
-def test_missing_lists_untagged_current_versions_at_head(repo):
-    root, pv = repo
-    _write_plug(root, "redis", "1.1.0")
-    _write_plug(root, "mysql", "2.0.0")
-    head = _commit(root, "plugs")
-    _git(root, "tag", "mysql/2.0.0")
-    assert pv.missing_tags() == [("redis/1.1.0", head)]
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_plug_files_lists_one_file_per_folder(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "1.0.0")
+    _write_plug(plugs, "mysql", "1.0.0")
+    (plugs / "empty").mkdir()
+    (plugs / "__pycache__").mkdir()
+    (plugs / "stray.py").write_text("x = 1\n")
+    assert [p.relative_to(plugs).as_posix() for p in pv.plug_files()] == [
+        "mysql/mysql.py",
+        "redis/redis.py",
+    ]
+    assert pv.current_plugs() == {"mysql": "1.0.0", "redis": "1.0.0"}
+
+
+def test_the_repo_uses_the_folder_layout():
+    pv = _load_module()
+    files = pv.plug_files()
+    assert files, "no plugs found"
+    assert all(p.parent.name == p.stem for p in files)
 
 
 # --------------------------------------------------------------------------- #
-# check
+# registry immutability
 # --------------------------------------------------------------------------- #
-def test_check_passes_for_unchanged_released_and_new_versions(repo):
-    root, pv = repo
-    _write_plug(root, "redis", "1.0.0")
-    _commit(root, "redis")
-    _git(root, "tag", "redis/1.0.0")
-    assert pv.check_tags() == []
-    _write_plug(root, "redis", "1.1.0", description="new")  # bumped: fine
-    assert pv.check_tags() == []
+class FakeRegistry:
+    """Answers the two public endpoints check_registry reads."""
+
+    def __init__(self):
+        self.versions: dict[str, dict[str, dict]] = {}
+        self.calls: list[str] = []
+
+    def publish(self, name, version, sha256, docs_sha256=None):
+        self.versions.setdefault(name, {})[version] = {
+            "sha256": sha256,
+            "docs_sha256": docs_sha256,
+        }
+
+    def __call__(self, url):
+        self.calls.append(url)
+        path = url.split("/api/v1/plugs/", 1)[1].split("/")
+        name = path[0]
+        if name not in self.versions:
+            return 404, {"error": {"code": "not_found"}}
+        if len(path) == 2:  # /versions
+            pv = _load_module()
+            latest = max(self.versions[name], key=pv.version_key)
+            return 200, {"name": name, "latest_version": latest}
+        version = path[2]
+        if version not in self.versions[name]:
+            return 404, {"error": {"code": "not_found"}}
+        return 200, {"name": name, "version": version, **self.versions[name][version]}
 
 
-def test_check_rejects_change_without_version_bump(repo):
-    root, pv = repo
-    _write_plug(root, "redis", "1.0.0")
-    _commit(root, "redis")
-    _git(root, "tag", "redis/1.0.0")
-    _write_plug(root, "redis", "1.0.0", description="changed")
-    (problem,) = pv.check_tags()
-    assert "redis" in problem and "new version" in problem
+def test_check_passes_unchanged_published_and_new_versions(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "8.12.2-1")
+    _write_plug(plugs, "mysql", "9.7.5")
+    _write_plug(plugs, "newplug", "1.0.0")
+    registry = FakeRegistry()
+    registry.publish(
+        "redis",
+        "8.12.2-1",
+        _sha(plugs / "redis" / "redis.py"),
+        _sha(plugs / "redis" / "README.md"),
+    )
+    registry.publish("mysql", "9.7.4", "x" * 64, "y" * 64)
+    assert pv.check_registry(registry) == []
+    assert registry.calls[0].startswith("https://fin.sharan.dev/api/v1/plugs/")
 
 
-def test_check_rejects_version_going_backwards(repo):
-    root, pv = repo
-    _write_plug(root, "redis", "2.0.0")
-    _commit(root, "redis")
-    _git(root, "tag", "redis/2.0.0")
-    _write_plug(root, "redis", "1.5.0")
-    (problem,) = pv.check_tags()
-    assert "lower than the released 2.0.0" in problem
+def test_check_rejects_a_changed_file_or_readme_of_a_published_version(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "8.12.2-1", readme="new docs")
+    registry = FakeRegistry()
+    registry.publish("redis", "8.12.2-1", "0" * 64, "1" * 64)
+    problems = pv.check_registry(registry)
+    assert len(problems) == 2
+    assert "redis.py changed" in problems[0] and "new version" in problems[0]
+    assert "README.md changed" in problems[1] and "immutable" in problems[1]
+
+
+def test_check_rejects_adding_docs_to_a_version_published_without(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "8.12.2")
+    registry = FakeRegistry()
+    registry.publish("redis", "8.12.2", _sha(plugs / "redis" / "redis.py"), None)
+    (problem,) = pv.check_registry(registry)
+    assert "published without docs" in problem
+
+
+def test_check_rejects_a_version_below_the_latest(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "postgres", "17.12")
+    registry = FakeRegistry()
+    registry.publish("postgres", "19.0", "a" * 64, "b" * 64)
+    (problem,) = pv.check_registry(registry)
+    assert "lower than the published 19.0" in problem
+
+
+def test_check_rejects_a_malformed_version(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "8.x")
+    (problem,) = pv.check_registry(FakeRegistry())
+    assert "not a plug version" in problem
+
+
+def test_check_reports_an_unreachable_registry(tree):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "1.0.0")
+
+    def down(url):
+        raise OSError("connection refused")
+
+    (problem,) = pv.check_registry(down)
+    assert "could not reach the registry" in problem and "--offline" in problem
+
+    (problem,) = pv.check_registry(lambda url: (503, None))
+    assert "HTTP 503" in problem
+
+
+def test_registry_url_is_configurable(tree, monkeypatch):
+    plugs, pv = tree
+    _write_plug(plugs, "redis", "1.0.0")
+    monkeypatch.setenv("FIN_REGISTRY_URL", "https://mirror.test/")
+    registry = FakeRegistry()
+    pv.check_registry(registry)
+    assert registry.calls[0] == "https://mirror.test/api/v1/plugs/redis/versions/1.0.0"
+
+
+def test_offline_check_skips_the_registry(monkeypatch):
+    pv = _load_module()
+    monkeypatch.setattr(pv, "check_registry", lambda: pytest.fail("network"))
+    assert pv.check(offline=True) == []
