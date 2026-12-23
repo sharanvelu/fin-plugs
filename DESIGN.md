@@ -106,6 +106,15 @@ the public API: `GET /api/v1/plugs` (search), `GET /api/v1/plugs/{name}`
 `sha256`). Editors can **yank** a version: it leaves search and `latest`,
 but an exact `--version` install still resolves it.
 
+Older majors are published once, by hand, with `scripts/backfill_plugs.py`
+(e.g. `postgres` 16.16, 17.12 and 18.7 next to 19.0). It renders each from
+the plug at a pinned commit with the major's newest image, checks it loads
+and that its mounts match the image's declared `VOLUME`s and data directory
+(read from the registry, nothing pulled; Postgres <= 17 keeps data in
+`/var/lib/postgresql/data`, 18+ in `/var/lib/postgresql`), then uploads it
+with `backfill=true`. The registry accepts it below the newest version but
+never lets it become `latest`.
+
 Transition: both backends run side by side until fincli (`fin-v2`) reads the
 registry. After that, tag creation and the catalog release
 (`catalog-release.yml`, `build_catalog.py`, `catalog.json`) are retired.

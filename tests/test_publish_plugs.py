@@ -126,3 +126,14 @@ def test_dry_run_publishes_nothing(monkeypatch, capsys):
     monkeypatch.setattr(pp, "publish", lambda request: pytest.fail("published"))
     assert pp.main(["--dry-run", "redis"]) == 0
     assert "would publish redis" in capsys.readouterr().out
+
+
+def test_build_request_marks_backfills():
+    path = REPO_ROOT / "plugs" / "redis.py"
+    meta = pp.plug_metadata(path)
+    plain = _parse_form(pp.build_request("https://r.test", "i", "s", path, meta))
+    backfill = _parse_form(
+        pp.build_request("https://r.test", "i", "s", path, meta, backfill=True)
+    )
+    assert "backfill" not in plain
+    assert backfill["backfill"] == "true"

@@ -28,6 +28,7 @@ catalog.json              machine-readable index (CI-generated; NEVER hand-edit)
 scripts/build_catalog.py  regenerates catalog.json; --check validates it
 scripts/plug_versions.py  per-plug <name>/<version> tags + version scheme: missing | check
 scripts/publish_plugs.py  uploads every plug's current version to the plug registry (CI, on master)
+scripts/backfill_plugs.py publishes older major image lines (backfill=true), after a mount check
 tests/
   conftest.py             hermetic fixtures (isolate ~/.fin, fake docker objects)
   test_bundled_plugs.py   loads the REAL plugs above and checks their contracts
@@ -35,6 +36,7 @@ tests/
   test_catalog.py         committed catalog.json matches the plugs on disk
   test_plug_versions.py   version scheme (image -> version), tags, the new-version-on-change check
   test_publish_plugs.py   publish_plugs.py request building + result handling (no network)
+  test_backfill_plugs.py  backfill rendering, version/image pins and mount rules (no network)
 ```
 
 The filename **is** the plug name: `fin plugs install <name>` fetches

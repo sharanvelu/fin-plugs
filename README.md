@@ -28,7 +28,8 @@ plugs/          every plug — one file each; the filename IS the plug name
 catalog.json    machine-readable plug index (CI-generated — never hand-edit)
 scripts/        build_catalog.py — regenerates and validates catalog.json;
                 plug_versions.py — per-plug version tags + scheme (missing/check);
-                publish_plugs.py — uploads plug versions to the plug registry
+                publish_plugs.py — uploads plug versions to the plug registry;
+                backfill_plugs.py — publishes older major image lines
 tests/          pytest suite exercising the real plugs above
 ```
 
