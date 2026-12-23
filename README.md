@@ -27,7 +27,8 @@ plugs/          every plug — one file each; the filename IS the plug name
   minio.py      ASSET — fin_minio    — quay.io/minio/minio (S3-compatible)
 catalog.json    machine-readable plug index (CI-generated — never hand-edit)
 scripts/        build_catalog.py — regenerates and validates catalog.json;
-                plug_versions.py — per-plug version tags + scheme (missing/check)
+                plug_versions.py — per-plug version tags + scheme (missing/check);
+                publish_plugs.py — uploads plug versions to the plug registry
 tests/          pytest suite exercising the real plugs above
 ```
 
@@ -82,7 +83,10 @@ fin plugs update redis --version=8.12.2    # or to any listed version
 fin plugs rollback redis                   # back to the version update replaced
 ```
 
-Tags are created by CI when a new version reaches `master`. Because a tag
+Tags are created by CI when a new version reaches `master`, which also
+publishes the version to the plug registry (hosted by the Fin docs site) —
+the API the CLI is moving to, after which tags and `catalog.json` are
+retired. Because a tag
 never moves, **every change to a plug needs a new version** (a new image
 version, or a `-N` revision) — the Catalog Gate rejects a PR that changes an
 already released version, or whose asset version doesn't match its image

@@ -91,12 +91,24 @@ top-level `version_files_base_url` (`…/refs/tags/{name}/{version}`) to which a
 entry's `file` is appended. Versions start at the image-pinned releases;
 earlier 1.x/2.x plug numbering was retired and is not installable.
 
-**TODO — plug service.** Tags are an interim backend. The plan is a separate
-Next.js app that the fin CLI calls over REST: one endpoint returns a plug's
-available versions (for `fin plugs search` / `list`), another returns the S3
-URL to download a given version's file (for install/update/rollback). Then
-this repo publishes plug files to S3 instead of relying on tags, and
-`catalog.json`'s `versions` come from the service.
+**The plug registry.** Tags and `catalog.json` are being replaced by a plug
+registry hosted inside the docs site (the `fin-site` repo; design in its
+`REGISTRY.md`): plug metadata in NeonDB, plug files in Neon Object Storage.
+On every push to master, `scripts/publish_plugs.py` uploads each plug's
+current version (name, version, type, description, commands, file) to its
+private API, authenticated with an API client created in the site's admin
+panel. Re-publishing an identical version is a no-op; a changed file under a
+released version, or a lower version, is rejected (`409`), so the
+immutability rule holds there as it does for tags. The fin CLI's target is
+the public API: `GET /api/v1/plugs` (search), `GET /api/v1/plugs/{name}`
+(versions), and `GET /api/v1/plugs/{name}/versions/{version|latest}/download`
+(a redirect to a short-lived presigned URL; verify against the version's
+`sha256`). Editors can **yank** a version: it leaves search and `latest`,
+but an exact `--version` install still resolves it.
+
+Transition: both backends run side by side until fincli (`fin-v2`) reads the
+registry. After that, tag creation and the catalog release
+(`catalog-release.yml`, `build_catalog.py`, `catalog.json`) are retired.
 
 **The consequence — the import rule.** Because the embedded interpreter has no
 site-packages, a plug may import only:

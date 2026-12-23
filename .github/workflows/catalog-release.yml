@@ -60,6 +60,20 @@ jobs:
             git tag "$tag" "$sha"
           done
 
+      # Upload every plug's current version to the plug registry hosted by
+      # fin-site (sharanvelu/fin-site, REGISTRY.md): the API the fin CLI moves
+      # to. Idempotent — an already-published identical version answers 200 —
+      # and skipped until the registry is set up (repo variable
+      # FIN_REGISTRY_URL + the client secrets, created in fin-site's admin
+      # panel under /ap/clients).
+      - name: Publish plug versions to the registry
+        if: vars.FIN_REGISTRY_URL != ''
+        env:
+          FIN_REGISTRY_URL: ${{ vars.FIN_REGISTRY_URL }}
+          FIN_REGISTRY_CLIENT_ID: ${{ secrets.FIN_REGISTRY_CLIENT_ID }}
+          FIN_REGISTRY_CLIENT_SECRET: ${{ secrets.FIN_REGISTRY_CLIENT_SECRET }}
+        run: python scripts/publish_plugs.py
+
       - name: Regenerate catalog.json
         run: python scripts/build_catalog.py
 

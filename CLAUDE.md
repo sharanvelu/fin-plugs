@@ -35,6 +35,10 @@ tests — no packaging, no dependencies.
   validates and reports every problem at once.
 - **Interactive commands** (shells, REPLs, prompting artisan/manage.py
   subcommands) pass `interactive=True` to `ctx.exec`; one-shots don't.
+- **Every push to master publishes plug versions to the plug registry**
+  (`scripts/publish_plugs.py`, idempotent; the registry lives in the sibling
+  `fin-site` repo, see its `REGISTRY.md`). Published versions are immutable
+  there too — a changed plug needs a new version.
 
 ## Setup / test / run
 

@@ -63,6 +63,12 @@ push to master
   bitten by exactly this.)
 - Plug files are always served from the master branch raw URLs (the catalog's
   `files_base_url`); releases only distribute the catalog itself.
+- Before the catalog is regenerated, `scripts/publish_plugs.py` uploads every
+  plug's current version to the plug registry (hosted by `fin-site`). It runs
+  only when the repo variable `FIN_REGISTRY_URL` is set, with the secrets
+  `FIN_REGISTRY_CLIENT_ID` / `FIN_REGISTRY_CLIENT_SECRET` (an API client from
+  the site's admin panel, `/ap/clients`). It is idempotent; a `409` (changed
+  released version) fails the release.
 
 PR-side freshness (`Catalog Gate`) guarantees the committed `catalog.json`
 never drifts from `plugs/`, so master regenerations are near-always no-ops.

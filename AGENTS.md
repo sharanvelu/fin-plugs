@@ -27,12 +27,14 @@ plugs/                    every plug — ONE lowercase file per plug
 catalog.json              machine-readable index (CI-generated; NEVER hand-edit)
 scripts/build_catalog.py  regenerates catalog.json; --check validates it
 scripts/plug_versions.py  per-plug <name>/<version> tags + version scheme: missing | check
+scripts/publish_plugs.py  uploads every plug's current version to the plug registry (CI, on master)
 tests/
   conftest.py             hermetic fixtures (isolate ~/.fin, fake docker objects)
   test_bundled_plugs.py   loads the REAL plugs above and checks their contracts
   test_plug_contracts.py  repo-wide invariants (imports, identity, one class/file)
   test_catalog.py         committed catalog.json matches the plugs on disk
   test_plug_versions.py   version scheme (image -> version), tags, the new-version-on-change check
+  test_publish_plugs.py   publish_plugs.py request building + result handling (no network)
 ```
 
 The filename **is** the plug name: `fin plugs install <name>` fetches
@@ -107,7 +109,10 @@ dev setup is a single symlink: `ln -s "$PWD/plugs" ~/.fin/plugs`.
    --version=X` downloads from it); `python3 scripts/plug_versions.py check`
    (part of the Catalog Gate) fails on an unpinned image, a version that
    doesn't match it, a changed released version, or a version going down. CI
-   tags the new version when it reaches master.
+   tags the new version when it reaches master and publishes it to the plug
+   registry (`scripts/publish_plugs.py`; hosted by the `fin-site` repo),
+   which rejects changed bytes for a released version just like the tag
+   check.
 
 ## Running tests
 
