@@ -17,7 +17,7 @@ from fincli.plugs.base import PortMapping
 
 class SQSPlug(FinPlug):
     name = "sqs"
-    version = "1.0.0"
+    version = "1.7.1"
     plug_type = PlugType.ASSET
     description = "Shared SQS-compatible queue container (ElasticMQ)."
 
@@ -25,7 +25,7 @@ class SQSPlug(FinPlug):
         return [
             ContainerSpec(
                 service="sqs",
-                image="softwaremill/elasticmq-native:latest",
+                image="softwaremill/elasticmq-native:1.7.1",
                 container_name="fin_sqs",
                 ports=[
                     # SQS API.

@@ -12,7 +12,7 @@ from fincli.plugs.base import VolumeMount
 
 class PostgresPlug(FinPlug):
     name = "postgres"
-    version = "2.0.0"
+    version = "19.0"
     plug_type = PlugType.ASSET
     description = "Shared PostgreSQL database container."
 
@@ -20,7 +20,7 @@ class PostgresPlug(FinPlug):
         return [
             ContainerSpec(
                 service="postgres",
-                image="postgres:19-alpine",
+                image="postgres:19.0-alpine",
                 container_name="fin_postgres",
                 environment={
                     "POSTGRES_USER": Config.ASSET_USERNAME,

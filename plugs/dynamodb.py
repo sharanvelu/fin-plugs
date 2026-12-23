@@ -16,7 +16,7 @@ from fincli.plugs.base import VolumeMount
 
 class DynamoDBPlug(FinPlug):
     name = "dynamodb"
-    version = "1.0.0"
+    version = "3.3.2"
     plug_type = PlugType.ASSET
     description = "Shared DynamoDB Local container."
 
@@ -24,7 +24,7 @@ class DynamoDBPlug(FinPlug):
         return [
             ContainerSpec(
                 service="dynamodb",
-                image="amazon/dynamodb-local:latest",
+                image="amazon/dynamodb-local:3.3.2",
                 container_name="fin_dynamodb",
                 command=["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "./data"],
                 ports=[PortMapping(container=8000, host=8000)],

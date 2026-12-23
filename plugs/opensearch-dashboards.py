@@ -18,7 +18,7 @@ from fincli.plugs.base import PortMapping
 
 class OpenSearchDashboardsPlug(FinPlug):
     name = "opensearch-dashboards"
-    version = "1.0.0"
+    version = "3.10.0"
     plug_type = PlugType.ASSET
     description = (
         "Shared OpenSearch Dashboards web UI container (requires the opensearch asset)."
@@ -28,7 +28,7 @@ class OpenSearchDashboardsPlug(FinPlug):
         return [
             ContainerSpec(
                 service="opensearch-dashboards",
-                image="opensearchproject/opensearch-dashboards:3",
+                image="opensearchproject/opensearch-dashboards:3.10.0",
                 container_name="fin_opensearch_dashboards",
                 environment={
                     "OPENSEARCH_HOSTS": '["http://fin_opensearch:9200"]',

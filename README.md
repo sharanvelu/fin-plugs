@@ -21,12 +21,13 @@ orchestrator acts on its behalf.
 plugs/          every plug — one file each; the filename IS the plug name
   laravel.py    APP   — Laravel / PHP (nginx + php-fpm + supervisord image)
   django.py     APP   — Django (python:<ver>-slim + runserver, live autoreload)
-  mysql.py      ASSET — fin_mysql    — mysql:9.7
-  postgres.py   ASSET — fin_postgres — postgres:19-alpine
-  redis.py      ASSET — fin_redis    — redis:8-alpine
+  mysql.py      ASSET — fin_mysql    — mysql:9.7.4
+  postgres.py   ASSET — fin_postgres — postgres:19.0-alpine
+  redis.py      ASSET — fin_redis    — redis:8.12.2-alpine
   minio.py      ASSET — fin_minio    — quay.io/minio/minio (S3-compatible)
 catalog.json    machine-readable plug index (CI-generated — never hand-edit)
-scripts/        build_catalog.py — regenerates and validates catalog.json
+scripts/        build_catalog.py — regenerates and validates catalog.json;
+                plug_versions.py — per-plug version tags + scheme (missing/check)
 tests/          pytest suite exercising the real plugs above
 ```
 
@@ -58,8 +59,34 @@ https://github.com/sharanvelu/fin-plugs/releases/latest/download/catalog.json
 (That is GitHub's `releases/latest/download/` redirect — it always resolves to
 the newest numbered release's asset.)
 
-Whichever catalog version is read, plug files themselves are always fetched
-from the `master` branch — the catalog's `files_base_url` records that base.
+Whichever catalog version is read, the latest plug files are fetched from
+the `master` branch — the catalog's `files_base_url` records that base.
+
+### Plug versions
+
+An asset plug's version **is the version of the image it runs** — the `redis`
+plug `8.12.2` runs `redis:8.12.2-alpine` — so images are always pinned to an
+exact tag. A plug-only change (same image) adds a revision: `8.12.2-1`,
+`8.12.2-2`. App plugs whose image comes from your `.env` (laravel, django)
+keep their own versions (`1.0.0`, …), as does `minio` for now: MinIO no
+longer publishes public images, so it has no exact tag to pin.
+
+Every released version is pinned by a `<plug>/<version>` git tag (e.g.
+`redis/8.12.2`), and the catalog lists each plug's installable `versions`:
+
+```bash
+fin plugs search redis                     # latest + every available version
+fin plugs install redis --version=8.12.2   # a specific version (from its tag)
+fin plugs update redis                     # to the latest
+fin plugs update redis --version=8.12.2    # or to any listed version
+fin plugs rollback redis                   # back to the version update replaced
+```
+
+Tags are created by CI when a new version reaches `master`. Because a tag
+never moves, **every change to a plug needs a new version** (a new image
+version, or a `-N` revision) — the Catalog Gate rejects a PR that changes an
+already released version, or whose asset version doesn't match its image
+(`python3 scripts/plug_versions.py check`).
 
 Installed plugs land in `PLUGS_DIR`, fixed at `~/.fin/plugs` (it moves with
 `FIN_DATA_DIR`). A broken plug logs a warning and is skipped; it never crashes
@@ -67,7 +94,7 @@ Fin. Verify with `fin plugs list`.
 
 ## catalog.json
 
-The machine-readable index of every plug — name, type, version, description,
+The machine-readable index of every plug — name, type, version, versions, description,
 command names, and file path — that powers `fin plugs search`. It is
 **generated, never hand-edited**:
 
@@ -85,8 +112,9 @@ command names, and file path — that powers `fin plugs search`. It is
 Version-pinned catalogs stay available forever at
 `releases/download/<version>/catalog.json`; the CLI fetches
 `releases/latest/download/catalog.json` (GitHub's newest-release redirect),
-which always serves the current one. The catalog only indexes — plug files are
-served from `master` (`files_base_url`), regardless of catalog version.
+which always serves the current one. The catalog only indexes — the latest
+plug files are served from `master` (`files_base_url`), each version's from its
+tag (`version_files_base_url`), regardless of catalog version.
 
 ## Development workflow
 
@@ -103,7 +131,10 @@ python3 -m pip install --user -e <path to your fin-v2 checkout>
 # 2. Run the tests:
 python3 -m pytest
 
-# 3. After adding or changing a plug, regenerate the catalog:
+# 3. After adding or changing a plug, set its new version and regenerate the
+#    catalog (fetch tags first so every released version is listed):
+git fetch --tags
+python3 scripts/plug_versions.py check
 python3 scripts/build_catalog.py
 ```
 

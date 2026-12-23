@@ -12,8 +12,11 @@
 # failing: simply delete the rolling release — the numbered releases already
 # serve the CLI. (The fin repo was bitten by exactly this.)
 #
-# Plug files themselves are always served from the master branch raw URLs
-# (the catalog's files_base_url); releases only distribute the catalog.
+# Before publishing, every plug version that has no `<plug>/<version>` tag
+# yet is tagged at this commit (scripts/plug_versions.py). `fin plugs install
+# <name> --version=X` downloads plug files from those tags (the catalog's
+# version_files_base_url); the latest files are served from master
+# (files_base_url). Releases only distribute the catalog.
 
 name: catalog release
 
@@ -40,8 +43,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # full history + all tags: plug version tags drive the catalog
 
       - uses: $/.github/actions/setup
+
+      # Tags are created through the REST API (no git push credentials needed).
+      # A version that is already tagged is never re-tagged: tags are immutable
+      # and the PR-side `plug_versions.py check` rejects changes without a new version.
+      - name: Tag new plug versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/plug_versions.py missing | while read -r tag sha; do
+            echo "Tagging $tag at $sha"
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
+            git tag "$tag" "$sha"
+          done
 
       - name: Regenerate catalog.json
         run: python scripts/build_catalog.py
@@ -71,7 +88,7 @@ jobs:
 
           gh release create "$next" catalog.json \
             --title "$next" \
-            --notes "Plug catalog generated from master (${SHA}). Plug files are served from the master branch."
+            --notes "Plug catalog generated from master (${SHA}). Latest plug files are served from the master branch; each plug version is pinned by a <plug>/<version> tag."
 
           # The rolling `latest` release: same catalog, asset always replaced.
           if gh release view latest >/dev/null 2>&1; then
@@ -79,5 +96,5 @@ jobs:
           else
             gh release create latest catalog.json --latest=false \
               --title "latest" \
-              --notes "Always the current plug catalog; the asset is replaced on every publish. Plug files are served from the master branch."
+              --notes "Always the current plug catalog; the asset is replaced on every publish. Latest plug files are served from the master branch; each plug version is pinned by a <plug>/<version> tag."
           fi

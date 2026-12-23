@@ -371,24 +371,28 @@ def test_django_oneshot_handlers_not_interactive(name, args):
 @pytest.mark.parametrize(
     "plug_name,expected_image,container_name",
     [
-        ("mysql", "mysql:9.7", "fin_mysql"),
-        ("postgres", "postgres:19-alpine", "fin_postgres"),
-        ("redis", "redis:8-alpine", "fin_redis"),
+        ("mysql", "mysql:9.7.4", "fin_mysql"),
+        ("postgres", "postgres:19.0-alpine", "fin_postgres"),
+        ("redis", "redis:8.12.2-alpine", "fin_redis"),
         ("minio", "quay.io/minio/minio", "fin_minio"),
-        ("opensearch", "opensearchproject/opensearch:3", "fin_opensearch"),
+        ("opensearch", "opensearchproject/opensearch:3.10.1", "fin_opensearch"),
         (
             "opensearch-dashboards",
-            "opensearchproject/opensearch-dashboards:3",
+            "opensearchproject/opensearch-dashboards:3.10.0",
             "fin_opensearch_dashboards",
         ),
-        ("mariadb", "mariadb:12", "fin_mariadb"),
-        ("memcached", "memcached:1.6-alpine", "fin_memcached"),
-        ("mongodb", "mongo:9", "fin_mongodb"),
-        ("meilisearch", "getmeili/meilisearch:v1.60", "fin_meilisearch"),
-        ("mailpit", "axllent/mailpit:latest", "fin_mailpit"),
-        ("mssql", "mcr.microsoft.com/mssql/server:2025-latest", "fin_mssql"),
-        ("dynamodb", "amazon/dynamodb-local:latest", "fin_dynamodb"),
-        ("sqs", "softwaremill/elasticmq-native:latest", "fin_sqs"),
+        ("mariadb", "mariadb:12.3.4", "fin_mariadb"),
+        ("memcached", "memcached:1.6.47-alpine", "fin_memcached"),
+        ("mongodb", "mongo:9.0.9", "fin_mongodb"),
+        ("meilisearch", "getmeili/meilisearch:v1.60.2", "fin_meilisearch"),
+        ("mailpit", "axllent/mailpit:v1.35.1", "fin_mailpit"),
+        (
+            "mssql",
+            "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04",
+            "fin_mssql",
+        ),
+        ("dynamodb", "amazon/dynamodb-local:3.3.2", "fin_dynamodb"),
+        ("sqs", "softwaremill/elasticmq-native:1.7.1", "fin_sqs"),
         (
             "silo",
             "docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z",
@@ -410,8 +414,8 @@ def test_asset_plugs(tmp_path, plug_name, expected_image, container_name):
 @pytest.mark.parametrize(
     "plug_name,container_name,image",
     [
-        ("postgres", "fin_postgres", "postgres:19-alpine"),
-        ("redis", "fin_redis", "redis:8-alpine"),
+        ("postgres", "fin_postgres", "postgres:19.0-alpine"),
+        ("redis", "fin_redis", "redis:8.12.2-alpine"),
     ],
 )
 def test_asset_spec_has_ports_and_volumes(tmp_path, plug_name, container_name, image):

@@ -20,7 +20,7 @@ from fincli.plugs.base import VolumeMount
 
 class MSSQLPlug(FinPlug):
     name = "mssql"
-    version = "1.1.0"
+    version = "2025.11.1"
     plug_type = PlugType.ASSET
     description = "Shared Microsoft SQL Server container."
 
@@ -28,7 +28,7 @@ class MSSQLPlug(FinPlug):
         return [
             ContainerSpec(
                 service="mssql",
-                image="mcr.microsoft.com/mssql/server:2025-latest",
+                image="mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04",
                 container_name="fin_mssql",
                 environment={
                     "ACCEPT_EULA": "Y",

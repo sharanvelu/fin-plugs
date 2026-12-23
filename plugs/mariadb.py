@@ -12,7 +12,7 @@ from fincli.plugs.base import VolumeMount
 
 class MariaDBPlug(FinPlug):
     name = "mariadb"
-    version = "1.1.0"
+    version = "12.3.4"
     plug_type = PlugType.ASSET
     description = "Shared MariaDB database container."
 
@@ -20,7 +20,7 @@ class MariaDBPlug(FinPlug):
         return [
             ContainerSpec(
                 service="mariadb",
-                image="mariadb:12",
+                image="mariadb:12.3.4",
                 container_name="fin_mariadb",
                 environment={
                     "MARIADB_ROOT_PASSWORD": Config.ASSET_PASSWORD,
