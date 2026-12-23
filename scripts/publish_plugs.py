@@ -13,7 +13,8 @@ Publishing is idempotent: the registry answers ``201`` for a newly published
 version and ``200`` when the identical version already exists, so every push
 to master can simply publish everything. It answers ``409`` when a released
 version's file changed or a version went down (``plug_versions.py check``
-rejects both on PRs first).
+rejects both on PRs first). Older image lines are published separately, with
+``backfill=true``, by ``backfill_plugs.py``.
 
 Plug metadata comes from loading each plug through the real fincli loader,
 exactly as ``build_catalog.py`` does. Standard library only.
@@ -86,20 +87,26 @@ def encode_multipart(
 
 
 def build_request(
-    base_url: str, client_id: str, client_secret: str, path: Path, meta: dict
+    base_url: str,
+    client_id: str,
+    client_secret: str,
+    path: Path,
+    meta: dict,
+    *,
+    backfill: bool = False,
 ) -> urllib.request.Request:
+    """The upload request; ``backfill`` publishes a version below the newest."""
     content = path.read_bytes()
-    body, content_type = encode_multipart(
-        {
-            "version": meta["version"],
-            "type": meta["type"],
-            "description": meta["description"],
-            "commands": json.dumps(meta["commands"]),
-            "sha256": hashlib.sha256(content).hexdigest(),
-        },
-        path.name,
-        content,
-    )
+    fields = {
+        "version": meta["version"],
+        "type": meta["type"],
+        "description": meta["description"],
+        "commands": json.dumps(meta["commands"]),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+    if backfill:
+        fields["backfill"] = "true"
+    body, content_type = encode_multipart(fields, path.name, content)
     token = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
     return urllib.request.Request(
         f"{base_url.rstrip('/')}/api/v1/plugs/{meta['name']}/versions",
@@ -125,6 +132,39 @@ def publish(request: urllib.request.Request) -> tuple[int, dict]:
         except ValueError:
             body = {}
         return exc.code, body
+
+
+def report(label: str, status: int, body: dict) -> bool:
+    """Print one upload's outcome; True when it succeeded (201 or 200)."""
+    if status == 201:
+        print(f"published {label}")
+        return True
+    if status == 200:
+        print(f"unchanged {label}")
+        return True
+    error = body.get("error", {}) if isinstance(body, dict) else {}
+    detail = error.get("message", "no details")
+    if error.get("details"):
+        detail += f" {json.dumps(error['details'])}"
+    print(f"error: {label}: HTTP {status}: {detail}", file=sys.stderr)
+    return False
+
+
+def registry_env() -> dict[str, str] | None:
+    """The registry URL and client credentials, or None (reported) if unset."""
+    env = {
+        key: os.environ.get(key, "")
+        for key in (
+            "FIN_REGISTRY_URL",
+            "FIN_REGISTRY_CLIENT_ID",
+            "FIN_REGISTRY_CLIENT_SECRET",
+        )
+    }
+    unset = [key for key, value in env.items() if not value]
+    if unset:
+        print(f"error: set {', '.join(unset)}", file=sys.stderr)
+        return None
+    return env
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -154,17 +194,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"would publish {meta['name']} {meta['version']} ({meta['type']})")
         return 0
 
-    env = {
-        key: os.environ.get(key, "")
-        for key in (
-            "FIN_REGISTRY_URL",
-            "FIN_REGISTRY_CLIENT_ID",
-            "FIN_REGISTRY_CLIENT_SECRET",
-        )
-    }
-    unset = [key for key, value in env.items() if not value]
-    if unset:
-        print(f"error: set {', '.join(unset)}", file=sys.stderr)
+    env = registry_env()
+    if env is None:
         return 1
 
     failures = 0
@@ -180,17 +211,8 @@ def main(argv: list[str] | None = None) -> int:
                 meta,
             )
         )
-        if status == 201:
-            print(f"published {label}")
-        elif status == 200:
-            print(f"unchanged {label}")
-        else:
+        if not report(label, status, body):
             failures += 1
-            error = body.get("error", {}) if isinstance(body, dict) else {}
-            detail = error.get("message", "no details")
-            if error.get("details"):
-                detail += f" {json.dumps(error['details'])}"
-            print(f"error: {label}: HTTP {status}: {detail}", file=sys.stderr)
     return 1 if failures else 0
 
 
