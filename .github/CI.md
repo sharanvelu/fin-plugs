@@ -19,7 +19,7 @@ Mirrors the [fin repo's CI architecture](https://github.com/sharanvelu/fin)
 
 | Check                  | Workflow                  | What it runs                                                        |
 | ---------------------- | ------------------------- | ------------------------------------------------------------------- |
-| `Tests Gate`           | `tests.yml`               | pytest (py 3.11–3.13); plug-contract checks; `fin plugs list` smoke |
+| `Tests Gate`           | `tests.yml`               | pytest (py 3.11–3.13); plug-contract checks; `fin plugs list` smoke (plug folders copied into `$FIN_DATA_DIR/plugs/<name>/`) |
 | `Code Style Gate`      | `code-style.yml`          | `ruff check` + `ruff format --check` (check-only, never rewrites)   |
 | `Plugs Gate`           | `plugs.yml`               | `scripts/plug_versions.py check` — scheme + registry immutability   |
 | `Static Analysis Gate` | `static-code-analyze.yml` | actionlint + zizmor when `.github/**` changes                       |

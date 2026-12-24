@@ -11,22 +11,23 @@ file references below point into the sibling `fin-v2` repo.
 `fincli` ships as a **compiled binary** (PyInstaller/Nuitka). The binary embeds
 its own Python interpreter, the `fincli` package, and the standard library —
 and nothing else: **no site-packages**. Plugs are deliberately *not* compiled
-in. They live as ordinary `.py` files under `~/.fin/plugs` and are imported at
-runtime by the binary's embedded interpreter.
+in. They live as ordinary `.py` files under `~/.fin/plugs` (one folder per
+plug, `<name>/<name>.py` + `README.md`) and are imported at runtime by the
+binary's embedded interpreter.
 
 ```
 ┌──────────────────────────────┐        ┌──────────────────────────────┐
 │  fin binary (immutable)      │        │  ~/.fin/plugs (writable)     │
-│  ├─ embedded Python + stdlib │  file- │  ├─ laravel.py    django.py  │
-│  ├─ fincli package           │  path  │  ├─ mysql.py      postgres.py│
-│  └─ NO site-packages         │ import │  ├─ redis.py      minio.py   │
-│                              │ ─────► │  └─ …one file per plug       │
+│  ├─ embedded Python + stdlib │  file- │  ├─ laravel/laravel.py       │
+│  ├─ fincli package           │  path  │  │  └─ README.md  (docs)     │
+│  └─ NO site-packages         │ import │  ├─ mysql/mysql.py  + README │
+│                              │ ─────► │  └─ …one folder per plug     │
 └──────────────────────────────┘        └──────────────────────────────┘
 ```
 
 **Why.** The tool stays a single immutable artifact that can be updated
 atomically, while plugs remain user-serviceable text: installable by fetching
-a single file, editable in place, hackable without a toolchain. This repo is
+a single file (plus its README), editable in place, hackable without a toolchain. This repo is
 that writable half.
 
 **Distribution — the plug registry.** Plugs are distributed by a plug
@@ -54,9 +55,10 @@ search and `latest`, but an exact `--version` install still resolves it.
 
 **One folder per plug.** Every plug is a lowercase folder `plugs/<name>/`
 holding `<name>.py` — whose class declares `name = "<name>"` — and
-`README.md`. The registry stores and serves the file as `<name>.py`, and Fin
-installs it flat into `~/.fin/plugs`, so the installed layout never sees the
-folder. Renaming a plug is a breaking change (it is the registry name). A
+`README.md`. The registry stores and serves the file as `<name>.py` and the
+README as the version's docs, and Fin installs both in the same shape,
+`~/.fin/plugs/<name>/<name>.py` + `README.md`. Renaming a plug is a breaking
+change (it is the registry name). A
 plug's type is declared in-class (`plug_type`); the layout carries no type
 information.
 
@@ -71,6 +73,18 @@ and the site renders them as tables. Both are stored per version, so
 with. The manifest is derived from the file, so the registry compares only
 the file and the README when deciding whether a re-publish is identical; the
 manifest stored at first publish stays.
+
+**The README ships with the plug.** `fin plugs install`/`update`/`rollback`
+write the version's README into the plug's folder next to the file (a
+registry install fetches it from the version's docs, best effort; `update`
+archives the replaced README with the replaced file in `~/.fin/plug-history`,
+so `rollback` restores both offline). `fin plugs info <name>` shows the
+installed version's docs offline — the folder's README, plus env vars /
+commands / containers tables built from the installed plug itself, the same
+facts the manifest holds; other versions (`--version=X`) and plugs not
+installed come from the registry (README + published manifest), and a README
+missing on disk is fetched once and saved. So the README is read in the
+terminal as well as on the site: keep it self-contained.
 
 **The version scheme.** An ASSET plug's version **is its image's version**,
 and its image must be pinned to an exact tag: `redis:8.12.2-alpine` →
@@ -213,14 +227,16 @@ Inside `primary_spec` the plugs still read defensively
 `None`, and they degrade rather than crash on junk (see the django plug's
 `_safe_port`).
 
-## 4. The loader: file-path imports over flat files
+## 4. The loader: file-path imports over plug folders
 
 `fin-v2/fincli/plugs/loader.py` loads plugs from
 `Config.PLUGS_DIR = ~/.fin/plugs` (moves with `FIN_DATA_DIR`). That
-directory is flat — one `<name>.py` per installed plug (this repo's folders,
-`plugs/<name>/<name>.py`, exist only in the source; the registry serves the
-file alone, and `scripts/dev_link.py` links each one in for development) —
-and for each file the loader:
+directory mirrors this repo — one folder per installed plug,
+`<name>/<name>.py` + `README.md` (`scripts/dev_link.py` symlinks this repo's
+`plugs/<name>` folders there for development). Only `<name>/<name>.py` is
+loaded; the README and anything else in the folder (`__pycache__`) are never
+imported, and a folder without its `<name>.py` warns and is skipped. For each
+plug file the loader:
 
 1. imports it **by file path**
    (`importlib.util.spec_from_file_location`) under a synthetic
@@ -237,12 +253,25 @@ never crashes Fin. Entries starting with `.` or `_` are ignored (so
 only a cache over the plug files, re-synced by `fin plugs list` — the files
 are the source of truth.
 
-Flat-layout discovery shipped in fin v0.1.4; earlier releases discovered
-plugs only under the legacy `App/`/`Asset/`/`Global/` type directories. The
-tests and the scripts (`plug_manifest.py`, `publish_plugs.py`,
-`plug_versions.py`) load each file through the loader's
-single-file entry point (`load_plug_file`), keeping a small fallback shim for
-the pre-flat `load_plug_dir` API so they still run against an older fincli.
+**Layout history.** Earlier Fin releases discovered plugs under legacy
+`App/`/`Asset/`/`Global/` type directories, then (from fin v0.1.4) as flat
+`<name>.py` files. A flat `<name>.py` still found in `PLUGS_DIR` is moved into
+its folder the first time the loader sees it; a flat symlink to a checkout's
+`<name>/<name>.py` (an old `dev_link.py` link) becomes a symlink to that
+checkout folder, so its README comes along. `fin plugs update`/`rollback`
+refuse to write through a linked folder or file, and `uninstall` removes only
+the link for a dev-linked plug.
+
+`fin plugs install <git-url>` follows the same shape: the repo must contain
+exactly one plug folder — `<name>/<name>.py` at its root or
+`plugs/<name>/<name>.py` — with folder, file and declared `name` equal; flat
+`<name>.py` repos are rejected.
+
+The tests and the scripts (`plug_manifest.py`, `publish_plugs.py`,
+`plug_versions.py`, `backfill_plugs.py`) load each file through the loader's
+single-file entry point (`load_plug_file`); the tests keep a small fallback
+shim for the older `load_plug_dir` API so they still run against an older
+fincli.
 
 ## 5. App vs Asset in practice
 

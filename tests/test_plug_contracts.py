@@ -13,8 +13,8 @@ These enforce the invariants that nothing else catches:
 * **The layout rule.** Every plug is one lowercase folder
   ``plugs/<name>/`` holding exactly the plug file ``<name>.py`` and its docs
   ``README.md``. The registry publishes the file as ``<name>.py`` and Fin
-  installs it flat into ``~/.fin/plugs``, so the folder, the file stem and the
-  plug's declared ``name`` must all match; the file holds exactly one
+  installs the same folder shape into ``~/.fin/plugs/<name>/``, so the folder,
+  the file stem and the plug's declared ``name`` must all match; the file holds exactly one
   ``FinPlug`` subclass with its ``plug_type`` declared in-class.
 * **The docs rule.** Each README passes the registry's checks
   (``publish_plugs.docs_problems``) — otherwise the publish on master fails.
@@ -34,7 +34,7 @@ import pytest
 
 from fincli.plugs.base import PlugType
 
-try:  # flat-layout fincli (fin-v2 in development)
+try:  # current fincli: single-file loader (flat or per-plug-folder layout)
     from fincli.plugs.loader import load_plug_file as _loader_load
 except ImportError:  # released fincli: legacy dir loader with a type argument
     from fincli.plugs.loader import load_plug_dir as _legacy_load
@@ -82,7 +82,7 @@ def _publish_plugs():
 def load_plug_file(path: Path):
     """Load one plugs/<name>/<name>.py directly through the real loader.
 
-    Bridges the two fincli generations: flat-layout fincli's
+    Bridges the two fincli generations: current fincli's
     ``load_plug_file`` and released fincli's legacy ``load_plug_dir``.
     """
     return _loader_load(path)

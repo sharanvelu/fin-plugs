@@ -125,8 +125,14 @@ jobs:
           FIN_DATA_DIR="$(mktemp -d)"
           export FIN_DATA_DIR
           mkdir -p "$FIN_DATA_DIR/plugs"
-          # Installed layout is flat: plugs/<name>/<name>.py -> <name>.py
-          cp plugs/*/*.py "$FIN_DATA_DIR/plugs/"
+          # Installed layout mirrors this repo, one folder per plug:
+          # plugs/<name>/{<name>.py,README.md} -> $FIN_DATA_DIR/plugs/<name>/
+          for dir in plugs/*; do
+            name="$(basename "$dir")"
+            [ -f "$dir/$name.py" ] || continue
+            mkdir -p "$FIN_DATA_DIR/plugs/$name"
+            cp "$dir/$name.py" "$dir/README.md" "$FIN_DATA_DIR/plugs/$name/"
+          done
 
           out="$(python -m fincli plugs list)"
           echo "$out"
