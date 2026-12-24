@@ -30,7 +30,7 @@ scripts/            plug_versions.py — version scheme + registry immutability 
                     plug_manifest.py — generates a plug's manifest.json;
                     publish_plugs.py — uploads plug versions + docs to the registry;
                     backfill_plugs.py — publishes older major image lines;
-                    dev_link.py — links the plugs into ~/.fin/plugs
+                    dev_link.py — links the plug folders into ~/.fin/plugs
 tests/              pytest suite exercising the real plugs above
 ```
 
@@ -54,7 +54,12 @@ generated `manifest.json` — to the registry (`scripts/publish_plugs.py`).
 
 - The fin CLI installs from the registry's public API: `fin plugs search`,
   `fin plugs install <name> [--version=X]`, `update`, `rollback`. Downloads
-  are checked against each version's sha256.
+  are checked against each version's sha256, and the version's `README.md`
+  is installed next to the plug file.
+- `fin plugs info <name> [--version=X]` shows a plug's docs in the terminal:
+  for the installed version it reads the installed README (offline) and
+  builds the env vars / commands / containers tables from the installed plug;
+  other versions, or plugs not installed, come from the registry.
 - The docs site renders every plug's page from the same registry: the latest
   version at `/docs/plugs/<name>`, any version at
   `/docs/plugs/<name>/<version>`. Docs are versioned with the plug, so each
@@ -87,15 +92,29 @@ API). Older major image lines (e.g. `postgres` 17.12) are published with
 `scripts/backfill_plugs.py`.
 
 Installed plugs land in `PLUGS_DIR`, fixed at `~/.fin/plugs` (it moves with
-`FIN_DATA_DIR`), as flat `<name>.py` files. A broken plug logs a warning and
-is skipped; it never crashes Fin. Verify with `fin plugs list`.
+`FIN_DATA_DIR`), in the same shape as this repo: one folder per plug,
+`~/.fin/plugs/<name>/<name>.py` + `README.md`. Only `<name>.py` is loaded; a
+flat `<name>.py` left by an older Fin is moved into its folder on first load.
+`update` archives the replaced file and README in `~/.fin/plug-history`, so
+`rollback` restores both offline; `uninstall` removes the folder. A broken
+plug logs a warning and is skipped; it never crashes Fin. Verify with
+`fin plugs list`.
+
+A plug can also be installed from a git repository
+(`fin plugs install <git-url>`): the repo must hold exactly one plug folder,
+`<name>/<name>.py` at its root or `plugs/<name>/<name>.py`, with folder, file
+and declared `name` equal. Flat `<name>.py` repos are rejected.
 
 ## Development workflow
 
-Fin loads plugs from `~/.fin/plugs` as flat `<name>.py` files, while this repo
-keeps one folder per plug. Link them there once with `dev_link.py` (one
-symlink per plug, so edits take effect immediately; it also replaces the old
-whole-directory `~/.fin/plugs -> plugs/` symlink):
+Fin loads plugs from `~/.fin/plugs/<name>/<name>.py`, the same
+folder-per-plug shape as this repo. Link them there once with `dev_link.py`
+(one folder symlink per plug, `~/.fin/plugs/<name>` -> `plugs/<name>`, so
+edits to the plug and its README take effect immediately; it replaces older
+flat file links into the checkout and the old whole-directory
+`~/.fin/plugs -> plugs/` symlink; an installed registry plug's folder is left
+alone unless `--force`, and `--remove` drops the links). Fin's
+`update`/`rollback` refuse to write through a linked plug:
 
 ```bash
 git clone <this-repo> && cd fin-plugs
@@ -103,7 +122,7 @@ git clone <this-repo> && cd fin-plugs
 # 1. Make fincli importable for your IDE and the tests (no venv):
 python3 -m pip install --user -e <path to your fin-v2 checkout>
 
-# 2. Link the plugs into ~/.fin/plugs (rerun after adding a plug):
+# 2. Link the plug folders into ~/.fin/plugs (rerun after adding a plug):
 python3 scripts/dev_link.py
 
 # 3. Run the tests:

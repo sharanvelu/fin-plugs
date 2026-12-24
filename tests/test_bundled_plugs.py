@@ -15,7 +15,7 @@ from fincli.core.env import ProjectEnv
 from fincli.plugs.base import PlugType
 from fincli.plugs.base import PortMapping
 
-try:  # flat-layout fincli (fin-v2 in development)
+try:  # current fincli: single-file loader (flat or per-plug-folder layout)
     from fincli.plugs.loader import load_plug_file as _loader_load
 except ImportError:  # released fincli: legacy dir loader with a type argument
     from fincli.plugs.loader import load_plug_dir as _legacy_load

@@ -22,12 +22,15 @@ one folder per plug, `plugs/<name>/` with `<name>.py` and its docs
   broken plug warns and is skipped. Folder and filename are lowercase and
   MUST equal the plug's declared `name` (the registry name, so renaming is a
   breaking change). The type (APP/ASSET/GLOBAL) is declared in-class via
-  `plug_type`. Fin installs plugs flat (`~/.fin/plugs/<name>.py`).
+  `plug_type`. Fin installs the same shape: `~/.fin/plugs/<name>/<name>.py`
+  + `README.md` (only `<name>.py` is loaded).
 - **The README is the plug's docs page** on the docs site
   (`/docs/plugs/<name>`): frontmatter `title` + `summary`, then Markdown prose
   (overview, usage `.env`, connection, callouts). Never hand-write env vars,
   commands or containers there — `scripts/plug_manifest.py` generates them
   from the plug. No raw HTML (placeholders like `<name>` go in backticks).
+  The README also ships to users' machines with the plug: `fin plugs info`
+  shows it offline, with tables built from the installed plug.
 - **Assets are shared fixed-name containers** (`fin_mysql`, `fin_redis`, …)
   with credentials from `Config.ASSET_*` (`fin`/`password`) — never hardcoded.
 - **Declare env contracts with `env_spec()`** (`EnvSpec`/`EnvVar`); `fin up`
@@ -51,12 +54,14 @@ python3 -m pip install --user -e <path to your fin-v2 checkout>   # make fincli 
 python3 -m pytest                                                  # run the test suite
 python3 scripts/plug_versions.py check                             # version scheme + registry immutability
 python3 scripts/plug_manifest.py <name>                            # the generated docs tables
-python3 scripts/dev_link.py                                        # link plugs into ~/.fin/plugs
+python3 scripts/dev_link.py                                        # link plug folders into ~/.fin/plugs
 ```
 
-Fin loads plugs at runtime from `~/.fin/plugs` as flat `<name>.py` files,
-while this repo keeps a folder per plug, so `scripts/dev_link.py` symlinks
-each `plugs/<name>/<name>.py` there (rerun after adding a plug).
+Fin loads plugs at runtime from `~/.fin/plugs/<name>/<name>.py` — the same
+folder-per-plug shape as this repo — so `scripts/dev_link.py` symlinks each
+folder `~/.fin/plugs/<name>` -> `plugs/<name>` (README included; rerun after
+adding a plug, `--remove` drops the links). `fin plugs update`/`rollback`
+refuse to write through a linked plug.
 
 ## More detail
 

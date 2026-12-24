@@ -26,7 +26,7 @@ scripts/plug_versions.py  version scheme + immutability against the registry: ch
 scripts/plug_manifest.py  generates a plug's manifest.json (env, commands, containers)
 scripts/publish_plugs.py  uploads every plug's current version + docs to the registry (CI, on master)
 scripts/backfill_plugs.py publishes older major image lines (backfill=true), after a mount check
-scripts/dev_link.py       links each plugs/<name>/<name>.py into ~/.fin/plugs for development
+scripts/dev_link.py       links each plugs/<name>/ folder into ~/.fin/plugs for development
 tests/
   conftest.py             hermetic fixtures (isolate ~/.fin, fake docker objects)
   test_bundled_plugs.py   loads the REAL plugs above and checks their contracts
@@ -40,8 +40,10 @@ tests/
 
 The folder name **is** the plug name: `plugs/<name>/` holds exactly
 `<name>.py` (declaring `name = "<name>"`) and `README.md`. The registry
-publishes the file as `<name>.py` and `fin plugs install <name>` installs it
-flat into `~/.fin/plugs`, so renaming a plug is a breaking change. A plug's
+publishes the file as `<name>.py` (with the README as the version's docs) and
+`fin plugs install <name>` installs both in the same shape,
+`~/.fin/plugs/<name>/<name>.py` + `README.md`, so renaming a plug is a
+breaking change. A plug's
 type (APP/ASSET/GLOBAL) is declared in-class via `plug_type`; the layout
 carries no type information.
 
@@ -56,11 +58,22 @@ code, http(s)/relative links, `-` lists, fenced code with an optional
 `filename=…`, pipe tables, `> [!NOTE|TIP|WARNING] Title` callouts); raw HTML
 is rejected, so put placeholders like `<name>` in backticks.
 
+The README also **ships to users' machines**: install/update/rollback write
+it next to the plug file, and `fin plugs info <name>` shows it offline in the
+terminal (tables built from the installed plug), so it must read well
+without the site around it.
+
 At runtime plugs load from `Config.PLUGS_DIR`, fixed at `~/.fin/plugs` (moves
-with `FIN_DATA_DIR`) — see `fin-v2/fincli/config.py`. The loader scans a
-**flat** directory of `<name>.py` files, so for development link the plugs
-there with `python3 scripts/dev_link.py` (one symlink per plug; it also
-replaces the old whole-directory `~/.fin/plugs -> plugs/` symlink).
+with `FIN_DATA_DIR`) — see `fin-v2/fincli/config.py`. It mirrors this repo:
+one folder per plug, and the loader imports only `<name>/<name>.py` (the
+README is never imported; a flat `<name>.py` from an older Fin is moved into
+its folder on first load). For development link the plug folders there with
+`python3 scripts/dev_link.py` (one folder symlink per plug,
+`~/.fin/plugs/<name>` -> `plugs/<name>`, README included; it replaces older
+flat file links and the old whole-directory `~/.fin/plugs -> plugs/` symlink,
+leaves installed plug folders alone unless `--force`, and `--remove` drops
+the links). `fin plugs update`/`rollback` refuse to write through a linked
+plug, so the checkout is never overwritten.
 
 ## Conventions (do not violate)
 
@@ -144,8 +157,8 @@ python3 -m pytest -k django           # focused run
 ```
 
 The suite loads the **real** plugs in this repo (each `plugs/<name>/<name>.py` loaded
-directly through the loader's single-file path, `load_plug_file` — flat-layout
-discovery itself shipped in fin v0.1.4) but is otherwise hermetic: an autouse fixture
+directly through the loader's single-file path, `load_plug_file`) but is
+otherwise hermetic: an autouse fixture
 re-points `Config.DATA_DIR`/`CONFIG_FILE`/`REGISTRY_DB` at a per-test tmp dir
 and another clears the `DockerService` singleton, so no test can touch a real
 Docker daemon or the developer's `~/.fin`.
